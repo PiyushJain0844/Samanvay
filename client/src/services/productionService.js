@@ -41,4 +41,22 @@ export const productionService = {
     const { data } = await apiClient.get(`/production-requirements/${id}/history`);
     return data.data;
   },
+
+  async getReadinessDashboard(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const { data } = await apiClient.get('/production-readiness', { params: cleanParams });
+    return data.data;
+  },
+
+  async getReadinessByRequirement(requirementId) {
+    const { data } = await apiClient.get(`/production-readiness/${requirementId}`);
+    return data.data.readiness;
+  },
+
+  async recalculateReadiness(requirementId) {
+    const { data } = await apiClient.post(`/production-readiness/${requirementId}/recalculate`);
+    return data.data.readiness;
+  },
 };

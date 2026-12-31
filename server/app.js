@@ -16,6 +16,7 @@ import qualityInspectionRoutes from './routes/qualityInspectionRoutes.js';
 import discrepancyRoutes from './routes/discrepancyRoutes.js';
 import inventoryRoutes from './routes/inventoryRoutes.js';
 import productionRequirementRoutes from './routes/productionRequirementRoutes.js';
+import productionReadinessRoutes from './routes/productionReadinessRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import {
@@ -70,6 +71,7 @@ export function createApp() {
   app.use('/api/discrepancies', discrepancyRoutes);
   app.use('/api/inventory', inventoryRoutes);
   app.use('/api/production-requirements', productionRequirementRoutes);
+  app.use('/api/production-readiness', productionReadinessRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);

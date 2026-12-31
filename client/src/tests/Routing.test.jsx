@@ -88,6 +88,17 @@ vi.mock('../services/productionService.js', () => ({
       requirements: [],
       pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
     }),
+    getReadinessDashboard: vi.fn().mockResolvedValue({
+      summary: {
+        totalRequirements: 0,
+        readyCount: 0,
+        partiallyReadyCount: 0,
+        notReadyCount: 0,
+        totalShortageLines: 0,
+      },
+      calculatedAt: '2026-03-08T10:00:00.000Z',
+      requirements: [],
+    }),
   },
 }));
 

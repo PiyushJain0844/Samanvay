@@ -25,6 +25,7 @@ import { ReservationsPage } from '../pages/inventory/ReservationsPage.jsx';
 import { ProductionRequirementsPage } from '../pages/production/ProductionRequirementsPage.jsx';
 import { CreateProductionRequirementPage } from '../pages/production/CreateProductionRequirementPage.jsx';
 import { ProductionRequirementDetailPage } from '../pages/production/ProductionRequirementDetailPage.jsx';
+import { ProductionReadinessPage } from '../pages/production/ProductionReadinessPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -102,10 +103,7 @@ export function renderProtectedRoutes() {
           <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'production_manager']} />}>
             <Route path="/production/new" element={<CreateProductionRequirementPage />} />
           </Route>
-          <Route
-            path="/production/readiness"
-            element={<ModulePlaceholderPage item={moduleByKey.production} />}
-          />
+          <Route path="/production/readiness" element={<ProductionReadinessPage />} />
           <Route
             path="/production/shortages"
             element={<ModulePlaceholderPage item={moduleByKey.production} />}
