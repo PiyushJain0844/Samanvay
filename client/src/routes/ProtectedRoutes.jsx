@@ -12,6 +12,9 @@ import { CreateDispatchPage } from '../pages/dispatches/CreateDispatchPage.jsx';
 import { DispatchDetailPage } from '../pages/dispatches/DispatchDetailPage.jsx';
 import { GateArrivalsPage } from '../pages/gateArrivals/GateArrivalsPage.jsx';
 import { GateArrivalDetailPage } from '../pages/gateArrivals/GateArrivalDetailPage.jsx';
+import { GoodsReceiptsPage } from '../pages/goodsReceipts/GoodsReceiptsPage.jsx';
+import { CreateGoodsReceiptPage } from '../pages/goodsReceipts/CreateGoodsReceiptPage.jsx';
+import { GoodsReceiptDetailPage } from '../pages/goodsReceipts/GoodsReceiptDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -65,10 +68,11 @@ export function renderProtectedRoutes() {
         <Route
           element={<ProtectedRouteGuard allowedRoles={moduleByKey['goods-receipts'].allowedRoles} />}
         >
-          <Route
-            path="/goods-receipts"
-            element={<ModulePlaceholderPage item={moduleByKey['goods-receipts']} />}
-          />
+          <Route path="/goods-receipts" element={<GoodsReceiptsPage />} />
+          <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'warehouse_staff']} />}>
+            <Route path="/goods-receipts/new" element={<CreateGoodsReceiptPage />} />
+          </Route>
+          <Route path="/goods-receipts/:id" element={<GoodsReceiptDetailPage />} />
         </Route>
 
         {/* Inventory with nested sub-routes */}

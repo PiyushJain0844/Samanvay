@@ -42,6 +42,7 @@ const STATUS_MAP = {
   PENDING_APPROVAL: { label: 'Pending Approval', variant: 'warning' },
   IN_TRANSIT: { label: 'In Transit', variant: 'warning' },
   UNDER_INSPECTION: { label: 'Under Inspection', variant: 'warning' },
+  UNDER_VERIFICATION: { label: 'Under Verification', variant: 'warning' },
   PARTIALLY_READY: { label: 'Partially Ready', variant: 'warning' },
   PARTIALLY_DISPATCHED: { label: 'Dispatch in Progress', variant: 'warning' },
   DISPATCHED: { label: 'Dispatched', variant: 'info' },
