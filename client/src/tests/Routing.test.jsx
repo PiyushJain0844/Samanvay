@@ -24,6 +24,15 @@ vi.mock('../services/supplierService.js', () => ({
   },
 }));
 
+vi.mock('../services/materialService.js', () => ({
+  materialService: {
+    list: vi.fn().mockResolvedValue({
+      materials: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

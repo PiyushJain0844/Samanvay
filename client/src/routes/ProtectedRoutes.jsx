@@ -2,6 +2,8 @@ import { Route, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout.jsx';
 import { OverviewPage } from '../pages/OverviewPage.jsx';
 import { SuppliersPage } from '../pages/suppliers/SuppliersPage.jsx';
+import { MaterialsPage } from '../pages/materials/MaterialsPage.jsx';
+import { MaterialDetailPage } from '../pages/materials/MaterialDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -23,10 +25,8 @@ export function renderProtectedRoutes() {
           <Route path="/suppliers" element={<SuppliersPage />} />
         </Route>
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.materials.allowedRoles} />}>
-          <Route
-            path="/materials"
-            element={<ModulePlaceholderPage item={moduleByKey.materials} />}
-          />
+          <Route path="/materials" element={<MaterialsPage />} />
+          <Route path="/materials/:id" element={<MaterialDetailPage />} />
         </Route>
 
         {/* Inbound Material Flow */}

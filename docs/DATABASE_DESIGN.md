@@ -142,25 +142,30 @@ Every `inventoryBalances` document maintains **distinct, non-overlapping buckets
 
 - **Indexes:** `{ supplierCode: 1 }` (unique), `{ status: 1, name: 1 }`, `{ taxId: 1 }` (unique, sparse).
 
-### 4.4 `materials`
-| Field | Type | Constraints / Notes |
-| --- | --- | --- |
-| `_id` | ObjectId | PK |
-| `materialCode` | String | Required, unique, uppercase (SKU) |
-| `name` | String | Required |
-| `description` | String | Optional |
-| `category` | String | Required (e.g., `RAW_MATERIAL`, `COMPONENT`, `PACKAGING`, `CONSUMABLE`) |
-| `unitOfMeasure` | String | Enum: `KG`, `G`, `LTR`, `ML`, `PCS`, `MTR`, `BOX`, `SET`, `ROLL`, `TON` |
-| `allowDecimalQty` | Boolean | Default `false` (true for `KG`, `LTR`, `MTR`, etc.) |
-| `minStockLevel` | Number | Min `0`, default `0` |
-| `reorderLevel` | Number | Min `0`, default `0` |
-| `standardCost` | Number | Min `0`, optional (indicative only) |
-| `defaultWarehouseLocation` | String | Default `'MAIN_STORE'` |
-| `inspectionRequired` | Boolean | Default `true` |
-| `status` | String | Enum: `ACTIVE`, `INACTIVE` |
-| `createdBy` / `updatedBy` | ObjectId | Ref `users` |
+### 4.4 `materials` *(Implemented in `server/models/Material.js`)*
 
-- **Indexes:** `{ materialCode: 1 }` (unique), `{ category: 1, status: 1 }`, `{ name: 'text', materialCode: 'text' }`.
+> Actual stock quantities are **never** stored on Material documents. `minimumStockLevel` and `reorderLevel` are reference thresholds only.
+
+| Field | Type | Required | Constraints / Validation / Notes |
+| --- | --- | :---: | --- |
+| `_id` | ObjectId | Auto | Primary key |
+| `materialCode` | String | Yes | Trimmed, normalized `uppercase`, `2–30` chars `[A-Z0-9_-]`, unique index |
+| `materialName` | String | Yes | Trimmed, `2–150` chars |
+| `description` | String | No | Trimmed, max `1000` chars |
+| `category` | String | Yes | Enum: `raw_material`, `component`, `packaging`, `consumable`, `chemical`, `electrical`, `fastener`, `other` |
+| `subCategory` | String | No | Trimmed, max `80` chars |
+| `unitOfMeasurement` | String | Yes | Controlled uppercase enum from `server/config/units.js`: `PCS`, `KG`, `G`, `LTR`, `ML`, `MTR`, `SQM`, `CUM`, `BOX`, `SET`, `ROLL`, `PACK` |
+| `specifications` | Array | No | `[{ key, value }]` key-value pairs |
+| `minimumStockLevel` | Number | Yes | Default `0`, `min: 0` (reference threshold only) |
+| `reorderLevel` | Number | Yes | Default `0`, `min: 0`, must be `>= minimumStockLevel` when `> 0` |
+| `standardUnitPrice` | Number | No | `min: 0` (masked for non-pricing roles) |
+| `preferredSupplier` | ObjectId | No | Ref `Supplier`, validated against existing records |
+| `alternativeSuppliers` | [ObjectId] | No | Refs `Supplier`, deduplicated and validated |
+| `status` | String | Yes | Enum: `active`, `inactive` (default `active`) |
+| `createdBy` / `updatedBy` | ObjectId | Yes | Ref `User` |
+| `createdAt` / `updatedAt` | Date | Auto | Managed by `timestamps: true` |
+
+- **Indexes:** `{ materialCode: 1 }` (unique), `{ status: 1, category: 1 }`, `{ materialName: 1 }`, `{ preferredSupplier: 1 }`.
 
 ### 4.5 `purchaseOrders`
 | Field | Type | Constraints / Notes |

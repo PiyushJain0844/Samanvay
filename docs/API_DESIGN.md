@@ -108,13 +108,16 @@
 | `POST` | `/suppliers` | `suppliers:create` | Create supplier. |
 | `PATCH` | `/suppliers/:id` | `suppliers:update` | Update supplier details or status (`ACTIVE`/`INACTIVE`/`BLOCKED`). |
 
-### 2.5 Materials Master (`/materials`)
+### 2.5 Materials Master (`/api/materials` and `/api/v1/materials`)
+*No stock quantities accepted/stored on Material Master; no permanent `DELETE` endpoint exposed.*
+
 | Method | Endpoint | Permission | Purpose |
 | --- | --- | --- | --- |
-| `GET` | `/materials` | `materials:read` / `read_basic` | List materials with category/status/search filters. |
-| `GET` | `/materials/:id` | `materials:read` / `read_basic` | Material details (+ optional current stock snapshot). |
-| `POST` | `/materials` | `materials:create` | Create material SKU. |
-| `PATCH` | `/materials/:id` | `materials:update` | Update material thresholds, description, or status. |
+| `GET` | `/materials` | `materials:read` | Paginated list supporting `search` (code/name/sub-category), `category`, `status`, `supplierId`, `sortBy`, `sortOrder`. Masks `standardUnitPrice` for non-pricing roles. |
+| `GET` | `/materials/:id` | `materials:read` | Material details with populated `preferredSupplier` & `alternativeSuppliers` and specifications. |
+| `POST` | `/materials` | `materials:manage` (`admin`, `purchase_manager`) | Create material SKU; validates UoM, thresholds, unique code, and supplier references. |
+| `PATCH` | `/materials/:id` | `materials:manage` | Update material details, thresholds, specs, or supplier references. |
+| `PATCH` | `/materials/:id/status` | `materials:manage` | Activate/deactivate material (`active`/`inactive`); inactive materials are blocked from new POs. |
 
 ### 2.6 Purchase Orders (`/purchase-orders`)
 *Never mutates inventory (**BR-01**).*
