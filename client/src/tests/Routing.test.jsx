@@ -82,6 +82,15 @@ vi.mock('../services/inventoryService.js', () => ({
   },
 }));
 
+vi.mock('../services/productionService.js', () => ({
+  productionService: {
+    list: vi.fn().mockResolvedValue({
+      requirements: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

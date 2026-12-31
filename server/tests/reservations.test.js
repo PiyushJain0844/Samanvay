@@ -9,6 +9,7 @@ import { Material } from '../models/Material.js';
 import { Inventory } from '../models/Inventory.js';
 import { StockTransaction } from '../models/StockTransaction.js';
 import { StockReservation } from '../models/StockReservation.js';
+import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { AUTH_COOKIE_NAME, signAuthToken } from '../utils/jwt.js';
 
 const TEST_SECRET = 'reservations-test-secret-key-32-chars-min';
@@ -145,6 +146,10 @@ describe('Stock Reservation & Material Allocation APIs', () => {
 
     // Insufficient available stock (422)
     vi.spyOn(StockReservation, 'findOne').mockResolvedValueOnce(null);
+    vi.spyOn(ProductionRequirement, 'findById').mockResolvedValueOnce({
+      _id: new mongoose.Types.ObjectId(),
+      requirementNumber: 'PR-2026-0001',
+    });
     vi.spyOn(Material, 'findById').mockResolvedValueOnce(mat);
     vi.spyOn(StockTransaction, 'findOne').mockResolvedValueOnce(null);
     vi.spyOn(Inventory, 'findOne').mockResolvedValueOnce(bal);
@@ -165,6 +170,10 @@ describe('Stock Reservation & Material Allocation APIs', () => {
 
     // Successful reservation: total stays 100, reserved 20 -> 70, available 80 -> 30
     vi.spyOn(StockReservation, 'findOne').mockResolvedValueOnce(null);
+    vi.spyOn(ProductionRequirement, 'findById').mockResolvedValueOnce({
+      _id: new mongoose.Types.ObjectId(),
+      requirementNumber: 'PR-2026-0001',
+    });
     vi.spyOn(Material, 'findById').mockResolvedValueOnce(mat);
     vi.spyOn(StockTransaction, 'findOne').mockResolvedValueOnce(null);
     vi.spyOn(Inventory, 'findOne').mockResolvedValueOnce(bal);

@@ -22,6 +22,9 @@ import { StockLedgerPage } from '../pages/inventory/StockLedgerPage.jsx';
 import { InventoryAdjustmentsPage } from '../pages/inventory/InventoryAdjustmentsPage.jsx';
 import { InventoryLocationsPage } from '../pages/inventory/InventoryLocationsPage.jsx';
 import { ReservationsPage } from '../pages/inventory/ReservationsPage.jsx';
+import { ProductionRequirementsPage } from '../pages/production/ProductionRequirementsPage.jsx';
+import { CreateProductionRequirementPage } from '../pages/production/CreateProductionRequirementPage.jsx';
+import { ProductionRequirementDetailPage } from '../pages/production/ProductionRequirementDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -95,14 +98,19 @@ export function renderProtectedRoutes() {
 
         {/* Production with nested sub-routes */}
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.production.allowedRoles} />}>
-          <Route
-            path="/production"
-            element={<ModulePlaceholderPage item={moduleByKey.production} />}
-          >
-            <Route index element={null} />
-            <Route path="readiness" element={null} />
-            <Route path="shortages" element={null} />
+          <Route path="/production" element={<ProductionRequirementsPage />} />
+          <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'production_manager']} />}>
+            <Route path="/production/new" element={<CreateProductionRequirementPage />} />
           </Route>
+          <Route
+            path="/production/readiness"
+            element={<ModulePlaceholderPage item={moduleByKey.production} />}
+          />
+          <Route
+            path="/production/shortages"
+            element={<ModulePlaceholderPage item={moduleByKey.production} />}
+          />
+          <Route path="/production/:id" element={<ProductionRequirementDetailPage />} />
           <Route
             path="/production-readiness"
             element={<Navigate to="/production/readiness" replace />}

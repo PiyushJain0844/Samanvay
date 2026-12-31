@@ -63,6 +63,10 @@ const STATUS_MAP = {
   LOW: { label: 'Low', variant: 'neutral' },
   MEDIUM: { label: 'Medium', variant: 'warning' },
   HIGH: { label: 'High', variant: 'danger' },
+  URGENT: { label: 'Urgent', variant: 'danger' },
+  SUBMITTED: { label: 'Submitted', variant: 'warning' },
+  MATERIAL_PENDING: { label: 'Material Pending', variant: 'warning' },
+  READY_FOR_PRODUCTION: { label: 'Ready for Production', variant: 'success' },
   DEGRADED: { label: 'Degraded', variant: 'warning' },
 
   ACTIVE: { label: 'Active', variant: 'success' },
