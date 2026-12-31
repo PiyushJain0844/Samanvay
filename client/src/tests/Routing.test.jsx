@@ -102,6 +102,22 @@ vi.mock('../services/productionService.js', () => ({
   },
 }));
 
+vi.mock('../services/shortageService.js', () => ({
+  shortageService: {
+    list: vi.fn().mockResolvedValue({
+      summary: {
+        totalOpen: 0,
+        criticalCount: 0,
+        procurementCount: 0,
+        partiallyResolvedCount: 0,
+        resolvedCount: 0,
+      },
+      shortages: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

@@ -67,6 +67,8 @@ const STATUS_MAP = {
   SUBMITTED: { label: 'Submitted', variant: 'warning' },
   MATERIAL_PENDING: { label: 'Material Pending', variant: 'warning' },
   READY_FOR_PRODUCTION: { label: 'Ready for Production', variant: 'success' },
+  PROCUREMENT_INITIATED: { label: 'Procurement Initiated', variant: 'info' },
+  PARTIALLY_RESOLVED: { label: 'Partially Resolved', variant: 'warning' },
   DEGRADED: { label: 'Degraded', variant: 'warning' },
 
   ACTIVE: { label: 'Active', variant: 'success' },

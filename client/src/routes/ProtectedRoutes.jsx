@@ -26,6 +26,8 @@ import { ProductionRequirementsPage } from '../pages/production/ProductionRequir
 import { CreateProductionRequirementPage } from '../pages/production/CreateProductionRequirementPage.jsx';
 import { ProductionRequirementDetailPage } from '../pages/production/ProductionRequirementDetailPage.jsx';
 import { ProductionReadinessPage } from '../pages/production/ProductionReadinessPage.jsx';
+import { ShortagesPage } from '../pages/production/ShortagesPage.jsx';
+import { ShortageDetailPage } from '../pages/production/ShortageDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -104,10 +106,8 @@ export function renderProtectedRoutes() {
             <Route path="/production/new" element={<CreateProductionRequirementPage />} />
           </Route>
           <Route path="/production/readiness" element={<ProductionReadinessPage />} />
-          <Route
-            path="/production/shortages"
-            element={<ModulePlaceholderPage item={moduleByKey.production} />}
-          />
+          <Route path="/production/shortages" element={<ShortagesPage />} />
+          <Route path="/production/shortages/:id" element={<ShortageDetailPage />} />
           <Route path="/production/:id" element={<ProductionRequirementDetailPage />} />
           <Route
             path="/production-readiness"

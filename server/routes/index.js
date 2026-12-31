@@ -12,6 +12,7 @@ import discrepancyRoutes from './discrepancyRoutes.js';
 import inventoryRoutes from './inventoryRoutes.js';
 import productionRequirementRoutes from './productionRequirementRoutes.js';
 import productionReadinessRoutes from './productionReadinessRoutes.js';
+import materialShortageRoutes from './materialShortageRoutes.js';
 
 const router = Router();
 
@@ -28,5 +29,6 @@ router.use('/discrepancies', discrepancyRoutes);
 router.use('/inventory', inventoryRoutes);
 router.use('/production-requirements', productionRequirementRoutes);
 router.use('/production-readiness', productionReadinessRoutes);
+router.use('/shortages', materialShortageRoutes);
 
 export default router;
