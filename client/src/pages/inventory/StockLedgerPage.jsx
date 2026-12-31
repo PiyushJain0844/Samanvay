@@ -99,6 +99,9 @@ export function StockLedgerPage() {
         <Link to="/inventory/locations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Locations
         </Link>
+        <Link to="/inventory/reservations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
+          Reservations
+        </Link>
         <Link to="/inventory/adjustments" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Adjustments
         </Link>

@@ -16,6 +16,20 @@ import {
   createTransferSchema,
 } from '../validators/inventoryValidator.js';
 import {
+  createReservationSchema,
+  reservationActionSchema,
+  reservationIdParamSchema,
+  listReservationsQuerySchema,
+} from '../validators/reservationValidator.js';
+import {
+  createItem as createReservationItem,
+  listItems as listReservationItems,
+  getItem as getReservationItem,
+  releaseItem as releaseReservationItem,
+  consumeItem as consumeReservationItem,
+  getHistory as getReservationHistoryItem,
+} from '../controllers/reservationController.js';
+import {
   listBalances,
   getBalance,
   getByMaterial,
@@ -53,6 +67,51 @@ router.get(
   requirePermission(PERMISSIONS.INVENTORY_READ),
   validateRequest({ params: materialIdParamSchema }),
   getByMaterial
+);
+
+router.get(
+  '/reservations',
+  requirePermission(PERMISSIONS.INVENTORY_READ),
+  validateRequest({ query: listReservationsQuerySchema }),
+  listReservationItems
+);
+
+router.post(
+  '/reservations',
+  requirePermission(PERMISSIONS.PRODUCTION_MANAGE),
+  prepareAuditContext('STOCK_RESERVED', 'stockReservations'),
+  validateRequest({ body: createReservationSchema }),
+  createReservationItem
+);
+
+router.get(
+  '/reservations/:id/history',
+  requirePermission(PERMISSIONS.INVENTORY_READ),
+  validateRequest({ params: reservationIdParamSchema }),
+  getReservationHistoryItem
+);
+
+router.get(
+  '/reservations/:id',
+  requirePermission(PERMISSIONS.INVENTORY_READ),
+  validateRequest({ params: reservationIdParamSchema }),
+  getReservationItem
+);
+
+router.post(
+  '/reservations/:id/release',
+  requireAnyPermission([PERMISSIONS.PRODUCTION_MANAGE, PERMISSIONS.INVENTORY_ISSUE]),
+  prepareAuditContext('STOCK_RELEASED', 'stockReservations'),
+  validateRequest({ params: reservationIdParamSchema, body: reservationActionSchema }),
+  releaseReservationItem
+);
+
+router.post(
+  '/reservations/:id/consume',
+  requireAnyPermission([PERMISSIONS.PRODUCTION_MANAGE, PERMISSIONS.INVENTORY_ISSUE]),
+  prepareAuditContext('STOCK_CONSUMED', 'stockReservations'),
+  validateRequest({ params: reservationIdParamSchema, body: reservationActionSchema }),
+  consumeReservationItem
 );
 
 router.get(

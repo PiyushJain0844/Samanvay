@@ -97,6 +97,9 @@ export function InventoryAdjustmentsPage() {
         <Link to="/inventory/locations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Locations
         </Link>
+        <Link to="/inventory/reservations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
+          Reservations
+        </Link>
         <Link to="/inventory/adjustments" className="rounded-control bg-brand-50 px-3 py-1.5 text-brand-700">
           Adjustments
         </Link>

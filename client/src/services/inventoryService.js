@@ -73,4 +73,40 @@ export const inventoryService = {
     const { data } = await apiClient.post('/inventory/transfers', payload);
     return data.data;
   },
+
+  async listReservations(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const { data } = await apiClient.get('/inventory/reservations', { params: cleanParams });
+    return {
+      reservations: data.data.reservations || [],
+      pagination: data.meta?.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
+    };
+  },
+
+  async getReservationById(id) {
+    const { data } = await apiClient.get(`/inventory/reservations/${id}`);
+    return data.data.reservation;
+  },
+
+  async createReservation(payload) {
+    const { data } = await apiClient.post('/inventory/reservations', payload);
+    return data.data;
+  },
+
+  async releaseReservation(id, payload) {
+    const { data } = await apiClient.post(`/inventory/reservations/${id}/release`, payload);
+    return data.data;
+  },
+
+  async consumeReservation(id, payload) {
+    const { data } = await apiClient.post(`/inventory/reservations/${id}/consume`, payload);
+    return data.data;
+  },
+
+  async getReservationHistory(id) {
+    const { data } = await apiClient.get(`/inventory/reservations/${id}/history`);
+    return data.data;
+  },
 };

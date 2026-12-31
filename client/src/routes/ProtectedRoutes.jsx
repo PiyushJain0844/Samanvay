@@ -21,6 +21,7 @@ import { InventoryPage } from '../pages/inventory/InventoryPage.jsx';
 import { StockLedgerPage } from '../pages/inventory/StockLedgerPage.jsx';
 import { InventoryAdjustmentsPage } from '../pages/inventory/InventoryAdjustmentsPage.jsx';
 import { InventoryLocationsPage } from '../pages/inventory/InventoryLocationsPage.jsx';
+import { ReservationsPage } from '../pages/inventory/ReservationsPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -88,6 +89,7 @@ export function renderProtectedRoutes() {
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/inventory/ledger" element={<StockLedgerPage />} />
           <Route path="/inventory/locations" element={<InventoryLocationsPage />} />
+          <Route path="/inventory/reservations" element={<ReservationsPage />} />
           <Route path="/inventory/adjustments" element={<InventoryAdjustmentsPage />} />
         </Route>
 

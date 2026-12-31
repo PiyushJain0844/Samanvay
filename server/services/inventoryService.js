@@ -33,7 +33,7 @@ function isReplicaSetSupported() {
  * or sharded cluster. When unavailable (e.g., standalone dev instance or unit tests),
  * executes idempotently using conditional updates + unique idempotencyKey indexes.
  */
-async function executeSafely(fn) {
+export async function executeSafely(fn) {
   if (isReplicaSetSupported()) {
     return withTransaction(fn);
   }
@@ -125,6 +125,7 @@ export async function applyStockMovement(
     quantity,
     remarks = '',
     idempotencyKey = undefined,
+    consumeFromReserved = false,
     actor,
     transactionDate = new Date(),
   },
@@ -192,7 +193,6 @@ export async function applyStockMovement(
       nextTotal = roundQty(prevTotal + qty);
       break;
     case 'adjustment_out':
-    case 'consumption':
     case 'transfer_out':
       if (qty > prevAvailable + EPSILON) {
         throw AppError.unprocessable(
@@ -202,6 +202,28 @@ export async function applyStockMovement(
         );
       }
       nextTotal = roundQty(prevTotal - qty);
+      break;
+    case 'consumption':
+      if (consumeFromReserved) {
+        if (qty > prevReserved + EPSILON || qty > prevTotal + EPSILON) {
+          throw AppError.unprocessable(
+            `Cannot consume ${qty} from reserved stock (${prevReserved}) for ${materialCodeSnapshot} at ${loc}.`,
+            [{ field: 'quantity', message: 'Exceeds reserved quantity.' }],
+            'INSUFFICIENT_RESERVED_STOCK'
+          );
+        }
+        nextTotal = roundQty(prevTotal - qty);
+        nextReserved = roundQty(prevReserved - qty);
+      } else {
+        if (qty > prevAvailable + EPSILON) {
+          throw AppError.unprocessable(
+            `Insufficient freely available stock for ${materialCodeSnapshot} at ${loc}. Available: ${prevAvailable}, requested: ${qty}.`,
+            [{ field: 'quantity', message: 'Cannot reduce below reserved stock or zero.' }],
+            'INSUFFICIENT_STOCK'
+          );
+        }
+        nextTotal = roundQty(prevTotal - qty);
+      }
       break;
     case 'reservation':
       if (qty > prevAvailable + EPSILON) {
