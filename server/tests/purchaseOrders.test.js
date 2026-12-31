@@ -10,6 +10,7 @@ import { User } from '../models/User.js';
 import { Supplier } from '../models/Supplier.js';
 import { Material } from '../models/Material.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
+import { PurchaseOrderEvent } from '../models/PurchaseOrderEvent.js';
 import { computeItemTotals, computeOrderTotals } from '../services/purchaseOrderService.js';
 import { AUTH_COOKIE_NAME, signAuthToken } from '../utils/jwt.js';
 
@@ -185,6 +186,7 @@ describe('Purchase Order APIs', () => {
     vi.spyOn(PurchaseOrder, 'create').mockImplementationOnce(async (data) =>
       makePoDoc(sup, mat, { ...data, _id: new mongoose.Types.ObjectId() })
     );
+    vi.spyOn(PurchaseOrderEvent, 'create').mockResolvedValueOnce({});
 
     const res = await request(app)
       .post('/api/purchase-orders')
@@ -270,45 +272,58 @@ describe('Purchase Order APIs', () => {
     expect(badQty.body.code).toBe('VALIDATION_ERROR');
   });
 
-  it('enforces controlled lifecycle transitions, blocks editing approved PO, and returns history', async () => {
+  it('enforces controlled workflow endpoints, blocks editing approved PO, and returns history', async () => {
     const pm = makeAuthUser(USER_ROLES.PURCHASE_MANAGER);
     const plant = makeAuthUser(USER_ROLES.PLANT_MANAGER);
     const sup = makeSupplier();
     const mat = makeMaterial();
-    const poDoc = makePoDoc(sup, mat, { status: 'draft' });
+    const poDoc = makePoDoc(sup, mat, { status: 'draft', createdBy: pm._id });
+    const submittedDoc = makePoDoc(sup, mat, {
+      ...poDoc,
+      status: 'pending_approval',
+      submittedBy: pm._id,
+    });
+    const approvedDoc = makePoDoc(sup, mat, {
+      ...submittedDoc,
+      status: 'approved',
+      approvedBy: plant._id,
+    });
+
+    vi.spyOn(PurchaseOrderEvent, 'create').mockResolvedValue({});
 
     // Submit draft -> pending_approval
     vi.spyOn(User, 'findById').mockResolvedValueOnce(pm);
     vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(poDoc);
+    vi.spyOn(PurchaseOrder, 'findOneAndUpdate').mockResolvedValueOnce(submittedDoc);
     const submitRes = await request(app)
-      .patch(`/api/purchase-orders/${poDoc._id}`)
+      .post(`/api/purchase-orders/${poDoc._id}/submit`)
       .set('Cookie', `${AUTH_COOKIE_NAME}=${signAuthToken(pm)}`)
-      .send({ status: 'pending_approval' });
+      .send({});
     expect(submitRes.status).toBe(200);
-    expect(poDoc.status).toBe('pending_approval');
+    expect(submitRes.body.data.purchaseOrder.status).toBe('pending_approval');
 
     // purchase_manager cannot approve
     vi.spyOn(User, 'findById').mockResolvedValueOnce(pm);
-    vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(poDoc);
     const pmApprove = await request(app)
-      .patch(`/api/purchase-orders/${poDoc._id}`)
+      .post(`/api/purchase-orders/${poDoc._id}/approve`)
       .set('Cookie', `${AUTH_COOKIE_NAME}=${signAuthToken(pm)}`)
-      .send({ status: 'approved' });
+      .send({});
     expect(pmApprove.status).toBe(403);
 
     // plant_manager approves
     vi.spyOn(User, 'findById').mockResolvedValueOnce(plant);
-    vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(poDoc);
+    vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(submittedDoc);
+    vi.spyOn(PurchaseOrder, 'findOneAndUpdate').mockResolvedValueOnce(approvedDoc);
     const plantApprove = await request(app)
-      .patch(`/api/purchase-orders/${poDoc._id}`)
+      .post(`/api/purchase-orders/${poDoc._id}/approve`)
       .set('Cookie', `${AUTH_COOKIE_NAME}=${signAuthToken(plant)}`)
-      .send({ status: 'approved' });
+      .send({});
     expect(plantApprove.status).toBe(200);
-    expect(poDoc.status).toBe('approved');
+    expect(plantApprove.body.data.purchaseOrder.status).toBe('approved');
 
     // Editing approved PO is blocked
     vi.spyOn(User, 'findById').mockResolvedValueOnce(pm);
-    vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(poDoc);
+    vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(approvedDoc);
     const editApproved = await request(app)
       .patch(`/api/purchase-orders/${poDoc._id}`)
       .set('Cookie', `${AUTH_COOKIE_NAME}=${signAuthToken(pm)}`)
@@ -316,16 +331,19 @@ describe('Purchase Order APIs', () => {
     expect(editApproved.status).toBe(422);
     expect(editApproved.body.code).toBe('PO_NOT_EDITABLE');
 
-    // History endpoint
+    // History endpoint falls back cleanly to embedded history when event collection empty
     vi.spyOn(User, 'findById').mockResolvedValueOnce(pm);
     vi.spyOn(PurchaseOrder, 'findById').mockReturnValueOnce({
-      select: vi.fn().mockResolvedValueOnce(poDoc),
+      select: vi.fn().mockResolvedValueOnce(approvedDoc),
+    });
+    vi.spyOn(PurchaseOrderEvent, 'find').mockReturnValueOnce({
+      sort: vi.fn().mockResolvedValueOnce([]),
     });
     const histRes = await request(app)
       .get(`/api/purchase-orders/${poDoc._id}/history`)
       .set('Cookie', `${AUTH_COOKIE_NAME}=${signAuthToken(pm)}`);
     expect(histRes.status).toBe(200);
-    expect(histRes.body.data.history.length).toBeGreaterThanOrEqual(3);
+    expect(histRes.body.data.history.length).toBeGreaterThanOrEqual(1);
   });
 
   it('masks pricing fields for gate_staff on GET /api/purchase-orders', async () => {

@@ -20,10 +20,7 @@ const poItemInputSchema = z
       .number()
       .finite()
       .gt(0, 'Ordered quantity must be greater than zero.'),
-    unitPrice: z.coerce
-      .number()
-      .finite()
-      .min(0, 'Unit price cannot be negative.'),
+    unitPrice: z.coerce.number().finite().min(0, 'Unit price cannot be negative.'),
     taxPercentage: z.coerce
       .number()
       .finite()
@@ -86,6 +83,10 @@ export const createPurchaseOrderSchema = z
   .strict()
   .superRefine(validatePoDatesAndItems);
 
+/**
+ * General update endpoint intentionally DISALLOWS `status` to prevent bypassing
+ * the controlled approval workflow endpoints (/submit, /approve, /reject, /cancel).
+ */
 export const updatePurchaseOrderSchema = z
   .object({
     supplier: z.string().regex(OBJECT_ID_REGEX, 'Invalid supplier reference ID.').optional(),
@@ -95,14 +96,28 @@ export const updatePurchaseOrderSchema = z
     items: z.array(poItemInputSchema).min(1).max(100).optional(),
     notes: z.string().trim().max(1000).optional(),
     termsAndConditions: z.string().trim().max(2000).optional(),
-    status: z.enum(PO_STATUSES).optional(),
-    statusNote: z.string().trim().max(500).optional(),
   })
   .strict()
   .refine((data) => Object.keys(data).length > 0, {
-    message: 'At least one field or status transition must be provided.',
+    message: 'At least one editable field must be provided.',
   })
   .superRefine(validatePoDatesAndItems);
+
+export const workflowCommentSchema = z
+  .object({
+    comment: z.string().trim().max(500).optional(),
+  })
+  .strict();
+
+export const workflowReasonSchema = z
+  .object({
+    reason: z
+      .string()
+      .trim()
+      .min(5, 'Please provide a clear reason (at least 5 characters).')
+      .max(500, 'Reason cannot exceed 500 characters.'),
+  })
+  .strict();
 
 export const poIdParamSchema = z.object({
   id: z.string().regex(OBJECT_ID_REGEX, 'Invalid purchase order ID format.'),

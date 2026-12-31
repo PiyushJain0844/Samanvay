@@ -7,6 +7,10 @@ import {
   getPurchaseOrderById,
   updatePurchaseOrder,
   getPurchaseOrderHistory,
+  submitPurchaseOrder,
+  approvePurchaseOrder,
+  rejectPurchaseOrder,
+  cancelPurchaseOrder,
 } from '../services/purchaseOrderService.js';
 
 const PRICING_ROLES = [USER_ROLES.ADMIN, USER_ROLES.PURCHASE_MANAGER, USER_ROLES.PLANT_MANAGER];
@@ -47,6 +51,38 @@ export const update = asyncHandler(async (req, res) => {
   const purchaseOrder = await updatePurchaseOrder(req.params.id, req.body, req.user);
   sendSuccess(res, {
     message: 'Purchase order updated successfully',
+    data: { purchaseOrder },
+  });
+});
+
+export const submit = asyncHandler(async (req, res) => {
+  const purchaseOrder = await submitPurchaseOrder(req.params.id, req.user, req.body);
+  sendSuccess(res, {
+    message: 'Purchase order submitted for approval',
+    data: { purchaseOrder },
+  });
+});
+
+export const approve = asyncHandler(async (req, res) => {
+  const purchaseOrder = await approvePurchaseOrder(req.params.id, req.user, req.body);
+  sendSuccess(res, {
+    message: 'Purchase order approved successfully',
+    data: { purchaseOrder },
+  });
+});
+
+export const reject = asyncHandler(async (req, res) => {
+  const purchaseOrder = await rejectPurchaseOrder(req.params.id, req.user, req.body);
+  sendSuccess(res, {
+    message: 'Purchase order rejected',
+    data: { purchaseOrder },
+  });
+});
+
+export const cancel = asyncHandler(async (req, res) => {
+  const purchaseOrder = await cancelPurchaseOrder(req.params.id, req.user, req.body);
+  sendSuccess(res, {
+    message: 'Purchase order cancelled',
     data: { purchaseOrder },
   });
 });

@@ -9,18 +9,32 @@ export const PO_STATUSES = Object.freeze([
   'dispatched',
   'partially_received',
   'received',
+  'rejected',
   'cancelled',
 ]);
 
+/**
+ * Centralized transition map.
+ * Dispatch & receipt transitions are evidence-driven and MUST NOT be invoked
+ * directly from manual HTTP workflow endpoints.
+ */
 export const PO_ALLOWED_TRANSITIONS = Object.freeze({
   draft: ['pending_approval', 'cancelled'],
-  pending_approval: ['approved', 'draft', 'cancelled'],
+  pending_approval: ['approved', 'rejected', 'cancelled'],
+  rejected: ['pending_approval', 'cancelled'],
   approved: ['cancelled'],
   partially_dispatched: [],
   dispatched: [],
   partially_received: [],
   received: [],
   cancelled: [],
+});
+
+export const PO_EVIDENCE_TRANSITIONS = Object.freeze({
+  approved: ['partially_dispatched', 'dispatched'],
+  partially_dispatched: ['dispatched', 'partially_received'],
+  dispatched: ['partially_received', 'received'],
+  partially_received: ['received'],
 });
 
 const poItemSchema = new mongoose.Schema(
@@ -106,45 +120,14 @@ const poItemSchema = new mongoose.Schema(
 
 const poHistorySchema = new mongoose.Schema(
   {
-    action: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    fromStatus: {
-      type: String,
-      default: null,
-    },
-    toStatus: {
-      type: String,
-      required: true,
-    },
-    note: {
-      type: String,
-      trim: true,
-      maxlength: 500,
-      default: '',
-    },
-    actor: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-    },
-    actorName: {
-      type: String,
-      trim: true,
-      default: '',
-    },
-    actorRole: {
-      type: String,
-      trim: true,
-      default: '',
-    },
-    timestamp: {
-      type: Date,
-      required: true,
-      default: Date.now,
-    },
+    action: { type: String, required: true, trim: true },
+    fromStatus: { type: String, default: null },
+    toStatus: { type: String, required: true },
+    note: { type: String, trim: true, maxlength: 500, default: '' },
+    actor: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    actorName: { type: String, trim: true, default: '' },
+    actorRole: { type: String, trim: true, default: '' },
+    timestamp: { type: Date, required: true, default: Date.now },
   },
   { _id: false }
 );
@@ -161,6 +144,11 @@ const purchaseOrderSchema = new mongoose.Schema(
       trim: true,
       uppercase: true,
       maxlength: [40, 'Purchase order number cannot exceed 40 characters.'],
+    },
+    revisionNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
     },
     supplier: {
       type: mongoose.Schema.Types.ObjectId,
@@ -199,33 +187,11 @@ const purchaseOrderSchema = new mongoose.Schema(
         message: 'Purchase order must contain at least one line item.',
       },
     },
-    subtotal: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-    taxAmount: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-    totalAmount: {
-      type: Number,
-      required: true,
-      min: 0,
-    },
-    notes: {
-      type: String,
-      trim: true,
-      maxlength: [1000, 'Notes cannot exceed 1000 characters.'],
-      default: '',
-    },
-    termsAndConditions: {
-      type: String,
-      trim: true,
-      maxlength: [2000, 'Terms and conditions cannot exceed 2000 characters.'],
-      default: '',
-    },
+    subtotal: { type: Number, required: true, min: 0 },
+    taxAmount: { type: Number, required: true, min: 0 },
+    totalAmount: { type: Number, required: true, min: 0 },
+    notes: { type: String, trim: true, maxlength: 1000, default: '' },
+    termsAndConditions: { type: String, trim: true, maxlength: 2000, default: '' },
     status: {
       type: String,
       required: true,
@@ -236,29 +202,19 @@ const purchaseOrderSchema = new mongoose.Schema(
       },
       default: 'draft',
     },
-    createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-    },
-    updatedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      required: true,
-    },
-    approvedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-      default: null,
-    },
-    approvedAt: {
-      type: Date,
-      default: null,
-    },
-    history: {
-      type: [poHistorySchema],
-      default: [],
-    },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    submittedAt: { type: Date, default: null },
+    submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    approvedAt: { type: Date, default: null },
+    approvedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    rejectedAt: { type: Date, default: null },
+    rejectedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    rejectionReason: { type: String, trim: true, maxlength: 500, default: '' },
+    cancelledAt: { type: Date, default: null },
+    cancelledBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    cancellationReason: { type: String, trim: true, maxlength: 500, default: '' },
+    history: { type: [poHistorySchema], default: [] },
   },
   {
     ...baseSchemaOptions,

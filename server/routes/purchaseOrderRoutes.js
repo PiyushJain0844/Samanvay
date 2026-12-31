@@ -7,6 +7,8 @@ import { validateRequest } from '../middleware/validateRequest.js';
 import {
   createPurchaseOrderSchema,
   updatePurchaseOrderSchema,
+  workflowCommentSchema,
+  workflowReasonSchema,
   listPurchaseOrdersQuerySchema,
   poIdParamSchema,
 } from '../validators/purchaseOrderValidator.js';
@@ -15,6 +17,10 @@ import {
   list,
   getById,
   update,
+  submit,
+  approve,
+  reject,
+  cancel,
   getHistory,
 } from '../controllers/purchaseOrderController.js';
 
@@ -46,10 +52,42 @@ router.get(
 
 router.patch(
   '/:id',
-  requireAnyPermission(PERMISSIONS.PURCHASE_ORDERS_MANAGE, PERMISSIONS.PURCHASE_ORDERS_APPROVE),
+  requirePermission(PERMISSIONS.PURCHASE_ORDERS_MANAGE),
   prepareAuditContext('PO_UPDATED', 'purchaseOrders'),
   validateRequest({ params: poIdParamSchema, body: updatePurchaseOrderSchema }),
   update
+);
+
+router.post(
+  '/:id/submit',
+  requirePermission(PERMISSIONS.PURCHASE_ORDERS_MANAGE),
+  prepareAuditContext('PO_SUBMITTED', 'purchaseOrders'),
+  validateRequest({ params: poIdParamSchema, body: workflowCommentSchema }),
+  submit
+);
+
+router.post(
+  '/:id/approve',
+  requirePermission(PERMISSIONS.PURCHASE_ORDERS_APPROVE),
+  prepareAuditContext('PO_APPROVED', 'purchaseOrders'),
+  validateRequest({ params: poIdParamSchema, body: workflowCommentSchema }),
+  approve
+);
+
+router.post(
+  '/:id/reject',
+  requirePermission(PERMISSIONS.PURCHASE_ORDERS_APPROVE),
+  prepareAuditContext('PO_REJECTED', 'purchaseOrders'),
+  validateRequest({ params: poIdParamSchema, body: workflowReasonSchema }),
+  reject
+);
+
+router.post(
+  '/:id/cancel',
+  requireAnyPermission(PERMISSIONS.PURCHASE_ORDERS_MANAGE, PERMISSIONS.PURCHASE_ORDERS_APPROVE),
+  prepareAuditContext('PO_CANCELLED', 'purchaseOrders'),
+  validateRequest({ params: poIdParamSchema, body: workflowReasonSchema }),
+  cancel
 );
 
 router.get(

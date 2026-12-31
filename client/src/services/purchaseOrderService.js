@@ -36,4 +36,24 @@ export const purchaseOrderService = {
     const response = await apiClient.patch(`/purchase-orders/${id}`, payload);
     return response.data?.data?.purchaseOrder || null;
   },
+
+  async submit(id, comment = '') {
+    const response = await apiClient.post(`/purchase-orders/${id}/submit`, { comment });
+    return response.data?.data?.purchaseOrder || null;
+  },
+
+  async approve(id, comment = '') {
+    const response = await apiClient.post(`/purchase-orders/${id}/approve`, { comment });
+    return response.data?.data?.purchaseOrder || null;
+  },
+
+  async reject(id, reason) {
+    const response = await apiClient.post(`/purchase-orders/${id}/reject`, { reason });
+    return response.data?.data?.purchaseOrder || null;
+  },
+
+  async cancel(id, reason) {
+    const response = await apiClient.post(`/purchase-orders/${id}/cancel`, { reason });
+    return response.data?.data?.purchaseOrder || null;
+  },
 };

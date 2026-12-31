@@ -2,11 +2,22 @@ export const PO_STATUS_OPTIONS = Object.freeze([
   { value: 'draft', label: 'Draft' },
   { value: 'pending_approval', label: 'Pending Approval' },
   { value: 'approved', label: 'Approved' },
-  { value: 'partially_dispatched', label: 'Partially Dispatched' },
+  { value: 'partially_dispatched', label: 'Dispatch in Progress' },
   { value: 'dispatched', label: 'Dispatched' },
   { value: 'partially_received', label: 'Partially Received' },
   { value: 'received', label: 'Received' },
+  { value: 'rejected', label: 'Rejected' },
   { value: 'cancelled', label: 'Cancelled' },
+]);
+
+export const PO_LIFECYCLE_STEPS = Object.freeze([
+  { key: 'draft', label: 'Draft' },
+  { key: 'pending_approval', label: 'Pending Approval' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'partially_dispatched', label: 'Dispatch in Progress' },
+  { key: 'dispatched', label: 'Dispatched' },
+  { key: 'partially_received', label: 'Partially Received' },
+  { key: 'received', label: 'Received' },
 ]);
 
 export const PO_SORT_OPTIONS = Object.freeze([

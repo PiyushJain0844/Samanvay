@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, Info, Send, XCircle, RotateCcw } from 'lucide-react';
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  Info,
+  Send,
+  XCircle,
+  Ban,
+} from 'lucide-react';
 import {
   Button,
   Card,
@@ -11,6 +21,7 @@ import {
   ConfirmDialog,
   ErrorState,
   LoadingState,
+  Modal,
   StatusBadge,
   Table,
   TableBody,
@@ -19,17 +30,18 @@ import {
   TableHead,
   TableHeaderCell,
   TableRow,
+  Textarea,
 } from '../../components/ui/index.js';
 import { PageContainer } from '../../layouts/PageContainer.jsx';
 import { purchaseOrderService } from '../../services/purchaseOrderService.js';
 import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatRoleLabel } from '../../utils/roles.js';
-import { formatCurrency, formatDate } from '../../utils/purchaseOrders.js';
+import { PO_LIFECYCLE_STEPS, formatCurrency, formatDate } from '../../utils/purchaseOrders.js';
 
 export function PurchaseOrderDetailPage() {
   const { id } = useParams();
-  const { hasRole } = useAuth();
+  const { user, hasRole } = useAuth();
   const canManage = hasRole('admin', 'purchase_manager');
   const canApprove = hasRole('admin', 'plant_manager');
 
@@ -37,7 +49,12 @@ export function PurchaseOrderDetailPage() {
   const [history, setHistory] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [pendingAction, setPendingAction] = useState(null);
+  const [actionError, setActionError] = useState('');
+
+  const [confirmAction, setConfirmAction] = useState(null);
+  const [reasonModal, setReasonModal] = useState(null);
+  const [reasonText, setReasonText] = useState('');
+  const [reasonError, setReasonError] = useState('');
   const [acting, setActing] = useState(false);
 
   const loadData = useCallback(async () => {
@@ -61,19 +78,48 @@ export function PurchaseOrderDetailPage() {
     loadData();
   }, [loadData]);
 
-  async function executeStatusTransition() {
-    if (!pendingAction) return;
+  async function executeConfirmedAction() {
+    if (!confirmAction) return;
     setActing(true);
+    setActionError('');
     try {
-      await purchaseOrderService.update(id, {
-        status: pendingAction.status,
-        statusNote: pendingAction.note || '',
-      });
-      setPendingAction(null);
+      if (confirmAction.type === 'submit') {
+        await purchaseOrderService.submit(id);
+      } else if (confirmAction.type === 'approve') {
+        await purchaseOrderService.approve(id);
+      }
+      setConfirmAction(null);
       await loadData();
     } catch (err) {
-      setError(extractApiError(err).message);
-      setPendingAction(null);
+      setActionError(extractApiError(err).message);
+      setConfirmAction(null);
+    } finally {
+      setActing(false);
+    }
+  }
+
+  async function executeReasonAction(event) {
+    event.preventDefault();
+    const trimmed = reasonText.trim();
+    if (trimmed.length < 5) {
+      setReasonError('Please provide a clear reason (at least 5 characters).');
+      return;
+    }
+
+    setActing(true);
+    setActionError('');
+    try {
+      if (reasonModal.type === 'reject') {
+        await purchaseOrderService.reject(id, trimmed);
+      } else if (reasonModal.type === 'cancel') {
+        await purchaseOrderService.cancel(id, trimmed);
+      }
+      setReasonModal(null);
+      setReasonText('');
+      setReasonError('');
+      await loadData();
+    } catch (err) {
+      setReasonError(extractApiError(err).message);
     } finally {
       setActing(false);
     }
@@ -101,11 +147,15 @@ export function PurchaseOrderDetailPage() {
   }
 
   const showPricing = 'totalAmount' in po;
+  const isSelfAuthored =
+    user && (String(po.createdBy) === String(user.id) || String(po.submittedBy) === String(user.id));
+  const currentStepIndex = PO_LIFECYCLE_STEPS.findIndex((step) => step.key === po.status);
+  const canCancelStatus = ['draft', 'pending_approval', 'rejected', 'approved'].includes(po.status);
 
   return (
     <PageContainer
       title={po.poNumber}
-      description={`Supplier: ${po.supplierNameSnapshot} (${po.supplierCodeSnapshot})`}
+      description={`Supplier: ${po.supplierNameSnapshot} (${po.supplierCodeSnapshot}) • Rev ${po.revisionNumber ?? 1}`}
       badgeStatus={po.status?.toUpperCase()}
       actions={
         <>
@@ -114,72 +164,79 @@ export function PurchaseOrderDetailPage() {
               Purchase Orders
             </Button>
           </Link>
-          {canManage && po.status === 'draft' && (
+          {canManage && ['draft', 'rejected'].includes(po.status) && (
             <Button
               size="sm"
               leftIcon={Send}
               onClick={() =>
-                setPendingAction({
-                  status: 'pending_approval',
-                  title: 'Submit for Approval?',
-                  message: `Submit ${po.poNumber} for Plant Manager approval? Line items will be locked during review.`,
-                  confirmLabel: 'Submit',
-                  tone: 'primary',
+                setConfirmAction({
+                  type: 'submit',
+                  title:
+                    po.status === 'rejected' ? 'Resubmit for Approval?' : 'Submit for Approval?',
+                  message: `Submit ${po.poNumber} for approval? Details will be locked while under review.`,
+                  confirmLabel: po.status === 'rejected' ? 'Resubmit' : 'Submit',
                 })
               }
             >
-              Submit for Approval
+              {po.status === 'rejected' ? 'Resubmit' : 'Submit for Approval'}
             </Button>
           )}
           {canApprove && po.status === 'pending_approval' && (
-            <Button
-              size="sm"
-              leftIcon={CheckCircle2}
-              onClick={() =>
-                setPendingAction({
-                  status: 'approved',
-                  title: 'Approve Purchase Order?',
-                  message: `Approving ${po.poNumber} authorizes supplier dispatch. Inventory will NOT increase until verified Goods Receipt posting.`,
-                  confirmLabel: 'Approve PO',
-                  tone: 'primary',
-                })
-              }
-            >
-              Approve PO
-            </Button>
+            <>
+              <Button
+                size="sm"
+                leftIcon={CheckCircle2}
+                disabled={isSelfAuthored}
+                title={
+                  isSelfAuthored
+                    ? 'Separation of duties: you cannot approve a PO you created or submitted.'
+                    : undefined
+                }
+                onClick={() =>
+                  setConfirmAction({
+                    type: 'approve',
+                    title: 'Approve Purchase Order?',
+                    message: `Approving ${po.poNumber} authorizes dispatch. Inventory will NOT increase until verified Goods Receipt posting.`,
+                    confirmLabel: 'Approve PO',
+                  })
+                }
+              >
+                Approve PO
+              </Button>
+              <Button
+                variant="dangerOutline"
+                size="sm"
+                leftIcon={XCircle}
+                onClick={() => {
+                  setReasonText('');
+                  setReasonError('');
+                  setReasonModal({
+                    type: 'reject',
+                    title: 'Reject Purchase Order',
+                    description: 'Provide a clear reason for rejecting this purchase order.',
+                    confirmLabel: 'Reject PO',
+                  });
+                }}
+              >
+                Reject PO
+              </Button>
+            </>
           )}
-          {canManage && po.status === 'pending_approval' && (
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={RotateCcw}
-              onClick={() =>
-                setPendingAction({
-                  status: 'draft',
-                  title: 'Return to Draft?',
-                  message: `Return ${po.poNumber} to Draft status for revision?`,
-                  confirmLabel: 'Return to Draft',
-                  tone: 'warning',
-                })
-              }
-            >
-              Return to Draft
-            </Button>
-          )}
-          {canManage && ['draft', 'pending_approval', 'approved'].includes(po.status) && (
+          {(canManage || canApprove) && canCancelStatus && (
             <Button
               variant="dangerOutline"
               size="sm"
-              leftIcon={XCircle}
-              onClick={() =>
-                setPendingAction({
-                  status: 'cancelled',
-                  title: 'Cancel Purchase Order?',
-                  message: `Cancel ${po.poNumber}? Historical audit records will remain preserved.`,
+              leftIcon={Ban}
+              onClick={() => {
+                setReasonText('');
+                setReasonError('');
+                setReasonModal({
+                  type: 'cancel',
+                  title: 'Cancel Purchase Order',
+                  description: 'Provide a mandatory cancellation reason. Audit history will remain preserved.',
                   confirmLabel: 'Cancel PO',
-                  tone: 'danger',
-                })
-              }
+                });
+              }}
             >
               Cancel PO
             </Button>
@@ -188,12 +245,70 @@ export function PurchaseOrderDetailPage() {
       }
     >
       <div className="space-y-6">
-        <div className="flex items-start gap-2.5 rounded-panel border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs leading-5 text-blue-900">
-          <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
-          <p>
-            This purchase order tracks procurement commitments only and does <span className="font-semibold">not</span> change available inventory.
-          </p>
-        </div>
+        {actionError && (
+          <div
+            role="alert"
+            className="flex items-start gap-2 rounded-control border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>{actionError}</span>
+          </div>
+        )}
+
+        {po.status === 'rejected' && po.rejectionReason && (
+          <div className="rounded-panel border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800">
+            <p className="font-semibold">Rejected Reason:</p>
+            <p className="mt-0.5">{po.rejectionReason}</p>
+          </div>
+        )}
+
+        {po.status === 'cancelled' && po.cancellationReason && (
+          <div className="rounded-panel border border-slate-300 bg-slate-100 px-4 py-3 text-xs text-slate-800">
+            <p className="font-semibold">Cancellation Reason:</p>
+            <p className="mt-0.5">{po.cancellationReason}</p>
+          </div>
+        )}
+
+        {canApprove && po.status === 'pending_approval' && isSelfAuthored && (
+          <div className="flex items-start gap-2 rounded-panel border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-900">
+            <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            <p>
+              Separation of duties policy: another authorized approver must approve this purchase order because you created or submitted it.
+            </p>
+          </div>
+        )}
+
+        {/* Lifecycle Progress Stepper */}
+        <Card>
+          <CardHeader>
+            <CardTitle>Workflow Status</CardTitle>
+            <CardDescription>
+              Dispatch and receipt stages update automatically from recorded shipments and verified goods receipts.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+              {PO_LIFECYCLE_STEPS.map((step, index) => {
+                const isDone = currentStepIndex > index;
+                const isCurrent = currentStepIndex === index;
+                return (
+                  <div
+                    key={step.key}
+                    className={`rounded-control border px-2.5 py-2 text-center text-[11px] font-medium ${
+                      isCurrent
+                        ? 'border-brand-600 bg-brand-50 text-brand-800'
+                        : isDone
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                          : 'border-surface-border bg-slate-50 text-ink-muted'
+                    }`}
+                  >
+                    {step.label}
+                  </div>
+                );
+              })}
+            </div>
+          </CardContent>
+        </Card>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <Card className="lg:col-span-2">
@@ -234,12 +349,6 @@ export function PurchaseOrderDetailPage() {
                     <dd className="mt-0.5 text-ink-secondary">{po.notes}</dd>
                   </div>
                 )}
-                {po.termsAndConditions && (
-                  <div className="sm:col-span-2">
-                    <dt className="text-xs font-medium text-ink-muted">Terms &amp; Conditions</dt>
-                    <dd className="mt-0.5 text-ink-secondary">{po.termsAndConditions}</dd>
-                  </div>
-                )}
               </dl>
             </CardContent>
           </Card>
@@ -274,9 +383,7 @@ export function PurchaseOrderDetailPage() {
           <CardHeader>
             <div>
               <CardTitle>Line Items ({po.items?.length || 0})</CardTitle>
-              <CardDescription>
-                Material codes and names are captured as immutable snapshots from creation.
-              </CardDescription>
+              <CardDescription>Immutable material snapshots recorded at order creation.</CardDescription>
             </div>
           </CardHeader>
           <TableContainer className="border-0 rounded-none shadow-none">
@@ -327,17 +434,17 @@ export function PurchaseOrderDetailPage() {
         <Card>
           <CardHeader>
             <div>
-              <CardTitle>Lifecycle History</CardTitle>
-              <CardDescription>Immutable record of creation, updates, approvals, and status changes.</CardDescription>
+              <CardTitle>Approval &amp; Workflow History</CardTitle>
+              <CardDescription>Persistent audit trail of every transition and decision.</CardDescription>
             </div>
           </CardHeader>
           <CardContent>
             {history.length === 0 ? (
-              <p className="text-sm text-ink-muted">No history events recorded.</p>
+              <p className="text-sm text-ink-muted">No workflow events recorded.</p>
             ) : (
               <ol className="space-y-4">
                 {history.map((entry, idx) => (
-                  <li key={idx} className="flex items-start gap-3">
+                  <li key={entry.id || idx} className="flex items-start gap-3">
                     <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-surface-border bg-slate-50 text-ink-muted">
                       <Clock className="h-3.5 w-3.5" aria-hidden="true" />
                     </span>
@@ -346,13 +453,19 @@ export function PurchaseOrderDetailPage() {
                         <span className="text-xs font-semibold text-ink-primary">
                           {entry.action.replace(/_/g, ' ')}
                         </span>
-                        <StatusBadge status={entry.toStatus?.toUpperCase()} />
+                        {entry.previousStatus && (
+                          <>
+                            <StatusBadge status={entry.previousStatus.toUpperCase()} />
+                            <ArrowRight className="h-3 w-3 text-ink-subtle" aria-hidden="true" />
+                          </>
+                        )}
+                        <StatusBadge status={entry.newStatus?.toUpperCase()} />
                       </div>
                       <p className="mt-0.5 text-xs text-ink-muted">
                         By {entry.actorName || 'User'} ({formatRoleLabel(entry.actorRole)}) •{' '}
                         {entry.timestamp ? new Date(entry.timestamp).toLocaleString() : '—'}
                       </p>
-                      {entry.note && <p className="mt-1 text-xs text-ink-secondary">{entry.note}</p>}
+                      {entry.reason && <p className="mt-1 text-xs text-ink-secondary">{entry.reason}</p>}
                     </div>
                   </li>
                 ))}
@@ -363,15 +476,52 @@ export function PurchaseOrderDetailPage() {
       </div>
 
       <ConfirmDialog
-        open={Boolean(pendingAction)}
-        onClose={() => setPendingAction(null)}
-        onConfirm={executeStatusTransition}
+        open={Boolean(confirmAction)}
+        onClose={() => setConfirmAction(null)}
+        onConfirm={executeConfirmedAction}
         loading={acting}
-        tone={pendingAction?.tone || 'primary'}
-        title={pendingAction?.title || 'Confirm action'}
-        message={pendingAction?.message || ''}
-        confirmLabel={pendingAction?.confirmLabel || 'Confirm'}
+        title={confirmAction?.title || 'Confirm'}
+        message={confirmAction?.message || ''}
+        confirmLabel={confirmAction?.confirmLabel || 'Confirm'}
       />
+
+      <Modal
+        open={Boolean(reasonModal)}
+        onClose={acting ? undefined : () => setReasonModal(null)}
+        size="sm"
+        title={reasonModal?.title || 'Provide reason'}
+        description={reasonModal?.description}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setReasonModal(null)} disabled={acting}>
+              Close
+            </Button>
+            <Button
+              type="submit"
+              form="po-reason-form"
+              variant="danger"
+              loading={acting}
+            >
+              {reasonModal?.confirmLabel || 'Confirm'}
+            </Button>
+          </>
+        }
+      >
+        <form id="po-reason-form" onSubmit={executeReasonAction} className="space-y-3" noValidate>
+          <Textarea
+            label="Reason"
+            rows={3}
+            required
+            placeholder="Enter a clear justification (minimum 5 characters)..."
+            value={reasonText}
+            onChange={(e) => {
+              setReasonText(e.target.value);
+              if (reasonError) setReasonError('');
+            }}
+            error={reasonError}
+          />
+        </form>
+      </Modal>
     </PageContainer>
   );
 }

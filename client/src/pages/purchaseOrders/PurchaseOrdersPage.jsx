@@ -35,6 +35,7 @@ import {
 export function PurchaseOrdersPage() {
   const { hasRole } = useAuth();
   const canCreate = hasRole('admin', 'purchase_manager');
+  const canApprove = hasRole('admin', 'plant_manager');
   const canViewPricing = hasRole('admin', 'purchase_manager', 'plant_manager');
   const canLoadSuppliers = hasRole(
     'admin',
@@ -50,6 +51,7 @@ export function PurchaseOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
+  const [activeTab, setActiveTab] = useState('all');
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('');
@@ -89,7 +91,7 @@ export function PurchaseOrdersPage() {
         page,
         limit: 10,
         search,
-        status: statusFilter,
+        status: activeTab === 'approval_queue' ? 'pending_approval' : statusFilter,
         supplierId: supplierFilter,
         sortBy,
         sortOrder,
@@ -101,7 +103,7 @@ export function PurchaseOrdersPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, statusFilter, supplierFilter, sortValue]);
+  }, [page, search, activeTab, statusFilter, supplierFilter, sortValue]);
 
   useEffect(() => {
     loadOrders();
@@ -136,6 +138,39 @@ export function PurchaseOrdersPage() {
           Creating or approving a purchase order <span className="font-semibold">never increases inventory</span>. Only warehouse-verified Goods Receipts post accepted stock.
         </p>
       </div>
+
+      {canApprove && (
+        <div className="mb-4 flex gap-2 border-b border-surface-border">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('all');
+              setPage(1);
+            }}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'all'
+                ? 'border-brand-600 text-brand-700'
+                : 'border-transparent text-ink-muted hover:text-ink-primary'
+            }`}
+          >
+            All Purchase Orders
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('approval_queue');
+              setPage(1);
+            }}
+            className={`border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'approval_queue'
+                ? 'border-brand-600 text-brand-700'
+                : 'border-transparent text-ink-muted hover:text-ink-primary'
+            }`}
+          >
+            Approval Queue
+          </button>
+        </div>
+      )}
 
       <Card className="overflow-hidden">
         <div className="border-b border-surface-border bg-slate-50/50 px-4 py-3 sm:px-5">

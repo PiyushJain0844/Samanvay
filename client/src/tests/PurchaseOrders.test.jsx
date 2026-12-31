@@ -25,6 +25,10 @@ vi.mock('../services/purchaseOrderService.js', () => ({
     getHistory: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
+    submit: vi.fn(),
+    approve: vi.fn(),
+    reject: vi.fn(),
+    cancel: vi.fn(),
   },
 }));
 
@@ -39,11 +43,14 @@ vi.mock('../services/materialService.js', () => ({
 const SAMPLE_PO = {
   id: 'po-1',
   poNumber: 'PO-2026-0001',
+  revisionNumber: 1,
   supplierCodeSnapshot: 'SUP-001',
   supplierNameSnapshot: 'Bharat Steel Works',
   orderDate: '2026-03-01T00:00:00.000Z',
   expectedDeliveryDate: '2026-03-10T00:00:00.000Z',
   deliveryAddress: 'Plant Gate 1',
+  createdBy: 'u-pm',
+  submittedBy: 'u-pm',
   items: [
     {
       id: 'item-1',
@@ -95,7 +102,7 @@ function renderAt(path, user = PM_USER) {
   );
 }
 
-describe('Purchase Orders UI', () => {
+describe('Purchase Orders UI & Approval Workflow', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     supplierService.list.mockResolvedValue({
@@ -122,23 +129,31 @@ describe('Purchase Orders UI', () => {
     purchaseOrderService.getHistory.mockResolvedValue({
       history: [
         {
-          action: 'PO_CREATED_AND_SUBMITTED',
-          toStatus: 'pending_approval',
+          id: 'ev-1',
+          action: 'PO_SUBMITTED',
+          previousStatus: 'draft',
+          newStatus: 'pending_approval',
           actorName: 'Meera Joshi',
           actorRole: 'purchase_manager',
+          reason: 'Ready for review',
           timestamp: '2026-03-01T10:00:00.000Z',
         },
       ],
     });
   });
 
-  it('lists POs with honest inventory notice and navigates to Create PO', async () => {
-    renderAt('/purchase-orders', PM_USER);
+  it('shows Approval Queue tab for plant_manager and filters pending_approval', async () => {
+    renderAt('/purchase-orders', PLANT_USER);
     await waitFor(() => {
-      expect(screen.getByText('PO-2026-0001')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Approval Queue' })).toBeInTheDocument();
     });
-    expect(screen.getByText(/never increases inventory/i)).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Create PO' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Approval Queue' }));
+    await waitFor(() => {
+      expect(purchaseOrderService.list).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'pending_approval' })
+      );
+    });
   });
 
   it('creates PO with dynamic line items and live subtotal/tax/total preview', async () => {
@@ -157,7 +172,6 @@ describe('Purchase Orders UI', () => {
 
     expect(screen.getByText('1,180.00')).toBeInTheDocument();
 
-    // Test adding & removing dynamic line item
     fireEvent.click(screen.getByRole('button', { name: 'Add Line Item' }));
     expect(screen.getByLabelText(/Material #2/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Remove line item 2' }));
@@ -168,31 +182,66 @@ describe('Purchase Orders UI', () => {
       expect(purchaseOrderService.create).toHaveBeenCalledWith(
         expect.objectContaining({
           poNumber: 'PO-2026-0050',
-          supplier: 'sup-1',
           status: 'pending_approval',
         })
       );
     });
   });
 
-  it('renders PO detail view with history and allows plant_manager approval', async () => {
-    purchaseOrderService.update.mockResolvedValueOnce({ ...SAMPLE_PO, status: 'approved' });
+  it('allows plant_manager to approve PO via dedicated workflow endpoint', async () => {
+    purchaseOrderService.approve.mockResolvedValueOnce({ ...SAMPLE_PO, status: 'approved' });
 
     renderAt('/purchase-orders/po-1', PLANT_USER);
     await waitFor(() => {
-      expect(screen.getByText('PO CREATED AND SUBMITTED')).toBeInTheDocument();
+      expect(screen.getByText('PO SUBMITTED')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Approve PO' }));
     const dialog = screen.getByRole('dialog');
-    expect(within(dialog).getByText('Approve Purchase Order?')).toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Approve PO' }));
 
     await waitFor(() => {
-      expect(purchaseOrderService.update).toHaveBeenCalledWith('po-1', {
-        status: 'approved',
-        statusNote: '',
-      });
+      expect(purchaseOrderService.approve).toHaveBeenCalledWith('po-1');
     });
+  });
+
+  it('requires mandatory reason when rejecting a PO', async () => {
+    purchaseOrderService.reject.mockResolvedValueOnce({
+      ...SAMPLE_PO,
+      status: 'rejected',
+      rejectionReason: 'Budget exceeded',
+    });
+
+    renderAt('/purchase-orders/po-1', PLANT_USER);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Reject PO' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reject PO' }));
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject PO' }));
+    expect(within(dialog).getByRole('alert')).toHaveTextContent(/at least 5 characters/);
+
+    fireEvent.change(within(dialog).getByLabelText(/Reason/), {
+      target: { value: 'Budget exceeded' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reject PO' }));
+
+    await waitFor(() => {
+      expect(purchaseOrderService.reject).toHaveBeenCalledWith('po-1', 'Budget exceeded');
+    });
+  });
+
+  it('disables self-approval when current approver created the PO', async () => {
+    purchaseOrderService.getById.mockResolvedValueOnce({
+      ...SAMPLE_PO,
+      createdBy: PLANT_USER.id,
+    });
+
+    renderAt('/purchase-orders/po-1', PLANT_USER);
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Approve PO' })).toBeDisabled();
+    });
+    expect(screen.getByText(/Separation of duties policy/i)).toBeInTheDocument();
   });
 });

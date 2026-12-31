@@ -34,7 +34,7 @@ const STATUS_MAP = {
   IN_TRANSIT: { label: 'In Transit', variant: 'warning' },
   UNDER_INSPECTION: { label: 'Under Inspection', variant: 'warning' },
   PARTIALLY_READY: { label: 'Partially Ready', variant: 'warning' },
-  PARTIALLY_DISPATCHED: { label: 'Partially Dispatched', variant: 'warning' },
+  PARTIALLY_DISPATCHED: { label: 'Dispatch in Progress', variant: 'warning' },
   DISPATCHED: { label: 'Dispatched', variant: 'info' },
   PARTIALLY_RECEIVED: { label: 'Partially Received', variant: 'warning' },
   RECEIVED: { label: 'Received', variant: 'success' },
