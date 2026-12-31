@@ -5,6 +5,7 @@ import cookieParser from 'cookie-parser';
 import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import healthRoutes from './routes/healthRoutes.js';
+import authRoutes from './routes/authRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import {
@@ -46,8 +47,9 @@ export function createApp() {
     })
   );
 
-  // Health endpoint (Prompt 03: /api/health, Prompt 01 API design: /api/v1/health)
+  // Health & Auth endpoints (/api/* and versioned /api/v1/*)
   app.use('/api/health', healthRoutes);
+  app.use('/api/auth', authRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);
