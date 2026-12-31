@@ -13,6 +13,7 @@ import inventoryRoutes from './inventoryRoutes.js';
 import productionRequirementRoutes from './productionRequirementRoutes.js';
 import productionReadinessRoutes from './productionReadinessRoutes.js';
 import materialShortageRoutes from './materialShortageRoutes.js';
+import dashboardRoutes from './dashboardRoutes.js';
 
 const router = Router();
 
@@ -30,5 +31,6 @@ router.use('/inventory', inventoryRoutes);
 router.use('/production-requirements', productionRequirementRoutes);
 router.use('/production-readiness', productionReadinessRoutes);
 router.use('/shortages', materialShortageRoutes);
+router.use('/dashboard', dashboardRoutes);
 
 export default router;

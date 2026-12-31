@@ -1,6 +1,6 @@
 import { Route, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout.jsx';
-import { OverviewPage } from '../pages/OverviewPage.jsx';
+import { DashboardPage } from '../pages/DashboardPage.jsx';
 import { SuppliersPage } from '../pages/suppliers/SuppliersPage.jsx';
 import { MaterialsPage } from '../pages/materials/MaterialsPage.jsx';
 import { MaterialDetailPage } from '../pages/materials/MaterialDetailPage.jsx';
@@ -41,7 +41,7 @@ export function renderProtectedRoutes() {
     <Route element={<ProtectedRouteGuard />}>
       <Route element={<MainLayout />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="/dashboard" element={<OverviewPage />} />
+        <Route path="/dashboard" element={<DashboardPage />} />
         <Route path="/account" element={<AccountPage />} />
 
         {/* Master Data */}

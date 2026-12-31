@@ -118,6 +118,28 @@ vi.mock('../services/shortageService.js', () => ({
   },
 }));
 
+vi.mock('../services/dashboardService.js', () => ({
+  dashboardService: {
+    getMyDashboard: vi.fn().mockResolvedValue({
+      role: 'admin',
+      metrics: {
+        totalActiveUsers: 0,
+        totalSuppliers: 0,
+        totalMaterials: 0,
+        totalPurchaseOrders: 0,
+        pendingApprovals: 0,
+        openDiscrepancies: 0,
+        openShortages: 0,
+        inventory: { skuCount: 0, totalQuantity: 0, reservedQuantity: 0, availableQuantity: 0 },
+      },
+      charts: { inventoryBreakdown: [], pendingItems: [] },
+      recentActivities: [],
+      activitiesPagination: { page: 1, limit: 8, total: 0, totalPages: 1 },
+      generatedAt: '2026-03-08T10:00:00.000Z',
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

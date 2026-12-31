@@ -2,6 +2,7 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import App from '../App.jsx';
 import { authService } from '../services/authService.js';
+import { dashboardService } from '../services/dashboardService.js';
 
 vi.mock('../services/authService.js', () => ({
   authService: {
@@ -10,6 +11,12 @@ vi.mock('../services/authService.js', () => ({
     fetchPermissions: vi.fn(),
     logout: vi.fn(),
     changePassword: vi.fn(),
+  },
+}));
+
+vi.mock('../services/dashboardService.js', () => ({
+  dashboardService: {
+    getMyDashboard: vi.fn(),
   },
 }));
 
@@ -28,15 +35,39 @@ describe('Samanvay application shell', () => {
     window.history.pushState({}, '', '/dashboard');
     authService.fetchCurrentUser.mockResolvedValue(ADMIN_USER);
     authService.fetchPermissions.mockResolvedValue({ role: 'admin', permissions: [] });
+    dashboardService.getMyDashboard.mockResolvedValue({
+      role: 'admin',
+      metrics: {
+        totalActiveUsers: 4,
+        totalSuppliers: 2,
+        totalMaterials: 10,
+        totalPurchaseOrders: 5,
+        pendingApprovals: 1,
+        openDiscrepancies: 0,
+        openShortages: 1,
+        inventory: { skuCount: 3, totalQuantity: 100, reservedQuantity: 20, availableQuantity: 80 },
+      },
+      charts: {
+        inventoryBreakdown: [
+          { label: 'Available', value: 80 },
+          { label: 'Reserved', value: 20 },
+        ],
+        pendingItems: [{ label: 'PO Approvals', value: 1 }],
+      },
+      recentActivities: [],
+      activitiesPagination: { page: 1, limit: 8, total: 0, totalPages: 1 },
+      generatedAt: '2026-03-08T10:00:00.000Z',
+    });
   });
 
-  it('renders the Dashboard overview, 14 sidebar links, and core workflow stages', async () => {
+  it('renders the Dashboard overview, 14 sidebar links, and live KPIs', async () => {
     render(<App />);
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
     });
-    expect(screen.getByText('Core Material Tracking Workflow')).toBeInTheDocument();
+    expect(screen.getByText('Active Users')).toBeInTheDocument();
+    expect(screen.getByText('Recent Operational Activities')).toBeInTheDocument();
 
     const expectedLinks = [
       'Dashboard',
@@ -73,18 +104,6 @@ describe('Samanvay application shell', () => {
     expect(link).toHaveAttribute('aria-current', 'page');
   });
 
-  it('filters module readiness table via search bar', async () => {
-    render(<App />);
-
-    await waitFor(() => {
-      expect(screen.getByPlaceholderText('Filter modules...')).toBeInTheDocument();
-    });
-
-    const searchInput = screen.getByPlaceholderText('Filter modules...');
-    fireEvent.change(searchInput, { target: { value: 'Audit' } });
-    expect(screen.getByRole('cell', { name: 'Audit Logs' })).toBeInTheDocument();
-  });
-
   it('opens and closes mobile navigation drawer', async () => {
     render(<App />);
 
@@ -97,19 +116,6 @@ describe('Samanvay application shell', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Close navigation menu' }));
     expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
-  });
-
-  it('switches feedback state tabs cleanly', async () => {
-    render(<App />);
-
-    await waitFor(() => {
-      expect(screen.getByText('No operational records yet')).toBeInTheDocument();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'Loading' }));
-    expect(screen.getByText('Fetching records from server...')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Error' }));
-    expect(screen.getByText('Sample recoverable error')).toBeInTheDocument();
   });
 
   it('renders NotFoundPage for unknown routes', async () => {
