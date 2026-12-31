@@ -1,39 +1,66 @@
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { Button, Card, CardContent, EmptyState, StatusBadge } from '../components/ui/index.js';
+import { Link, Outlet, useLocation } from 'react-router-dom';
+import { ArrowLeft, Plus } from 'lucide-react';
+import { Button, Card, CardContent, EmptyState } from '../components/ui/index.js';
+import { PageContainer } from '../layouts/PageContainer.jsx';
 
 export function ModulePlaceholderPage({ item }) {
+  const { pathname } = useLocation();
   const Icon = item.icon;
 
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-semibold tracking-tight text-ink-primary sm:text-2xl">
-              {item.label}
-            </h1>
-            <StatusBadge status="SCHEDULED" label="Module Pending" />
-          </div>
-          <p className="mt-1 max-w-2xl text-sm text-ink-muted">{item.description}</p>
-        </div>
-        <Link to="/">
-          <Button variant="secondary" size="sm" leftIcon={ArrowLeft}>
-            Back to Overview
-          </Button>
-        </Link>
-      </div>
+  const tabs = item.children
+    ? item.children.map((child) => ({
+        label: child.label,
+        path: child.path,
+        end: child.path === item.path,
+      }))
+    : [];
 
+  const activeChild = item.children
+    ? item.children.find((child) =>
+        child.path === item.path ? pathname === item.path : pathname === child.path
+      )
+    : null;
+
+  const activeTitle =
+    activeChild && activeChild.path !== item.path
+      ? `${item.label} – ${activeChild.label}`
+      : item.label;
+
+  const activeDescription = activeChild?.description || item.description;
+
+  return (
+    <PageContainer
+      title={activeTitle}
+      description={activeDescription}
+      badgeStatus="SCHEDULED"
+      badgeLabel={item.isAdmin ? 'Admin Route Pending' : 'Module Pending'}
+      tabs={tabs}
+      actions={
+        <>
+          <Link to="/dashboard">
+            <Button variant="secondary" size="sm" leftIcon={ArrowLeft}>
+              Dashboard
+            </Button>
+          </Link>
+          {item.actionLabel && (
+            <Button size="sm" leftIcon={Plus} disabled>
+              {item.actionLabel}
+            </Button>
+          )}
+        </>
+      }
+    >
       <Card>
         <CardContent className="py-6">
           <EmptyState
             icon={Icon}
-            title={`${item.label} is not active yet`}
-            description={`${item.plannedStage} No placeholder business metrics are shown here to avoid misrepresenting operational data.`}
+            title={`${activeTitle} is not active yet`}
+            description={`${item.plannedStage} No dummy business records or placeholder metrics are shown here.`}
             className="border-0 py-10"
           />
+          <Outlet />
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

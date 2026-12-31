@@ -49,7 +49,7 @@ const WORKFLOW_STAGES = [
   { step: '04', title: 'Warehouse Check', note: 'Count & quality', icon: ClipboardCheck, path: '/goods-receipts' },
   { step: '05', title: 'Goods Receipt', note: 'Post once', icon: CheckCircle2, path: '/goods-receipts' },
   { step: '06', title: 'Accepted Stock', note: 'Available ledger', icon: Boxes, path: '/inventory' },
-  { step: '07', title: 'Prod. Readiness', note: 'Reserve & build', icon: Gauge, path: '/production-readiness' },
+  { step: '07', title: 'Prod. Readiness', note: 'Reserve & build', icon: Gauge, path: '/production/readiness' },
 ];
 
 const BADGE_SAMPLES = [
@@ -74,7 +74,7 @@ export function OverviewPage() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [demoPage, setDemoPage] = useState(1);
 
-  const plannedModules = ALL_NAV_ITEMS.filter((item) => item.path !== '/');
+  const plannedModules = ALL_NAV_ITEMS.filter((item) => item.path !== '/dashboard');
 
   return (
     <div className="space-y-6">

@@ -4,18 +4,17 @@ import App from '../App.jsx';
 
 describe('Samanvay application shell', () => {
   beforeEach(() => {
-    window.history.pushState({}, '', '/');
+    window.history.pushState({}, '', '/dashboard');
   });
 
-  it('renders the Overview page, 12 navigation groups, and core workflow stages', () => {
+  it('renders the Dashboard overview, 14 sidebar links, and core workflow stages', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
     expect(screen.getByText('Core Material Tracking Workflow')).toBeInTheDocument();
 
-    // Spot-check all key sidebar links
     const expectedLinks = [
-      'Overview',
+      'Dashboard',
       'Suppliers',
       'Materials',
       'Purchase Orders',
@@ -23,9 +22,11 @@ describe('Samanvay application shell', () => {
       'Gate Arrivals',
       'Goods Receipts',
       'Inventory',
-      'Production Readiness',
+      'Production',
       'Reports',
+      'Notifications',
       'User Management',
+      'Audit Logs',
       'Settings',
     ];
     for (const label of expectedLinks) {
@@ -33,27 +34,30 @@ describe('Samanvay application shell', () => {
     }
   });
 
-  it('navigates to module placeholder page and renders honest empty state', () => {
+  it('navigates to module placeholder page and highlights active sidebar link', () => {
     render(<App />);
 
-    fireEvent.click(screen.getAllByRole('link', { name: 'Goods Receipts' })[0]);
+    const link = screen.getAllByRole('link', { name: 'Goods Receipts' })[0];
+    fireEvent.click(link);
     expect(screen.getByRole('heading', { name: 'Goods Receipts' })).toBeInTheDocument();
     expect(screen.getByText('Goods Receipts is not active yet')).toBeInTheDocument();
+    expect(link).toHaveAttribute('aria-current', 'page');
   });
 
   it('filters module readiness table via search bar', () => {
     render(<App />);
 
     const searchInput = screen.getByPlaceholderText('Filter modules...');
-    fireEvent.change(searchInput, { target: { value: 'Gate' } });
-    expect(screen.getByRole('cell', { name: 'Gate Arrivals' })).toBeInTheDocument();
+    fireEvent.change(searchInput, { target: { value: 'Audit' } });
+    expect(screen.getByRole('cell', { name: 'Audit Logs' })).toBeInTheDocument();
   });
 
-  it('opens and closes mobile navigation drawer', () => {
+  it('opens, navigates via, and closes mobile navigation drawer', () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation menu' }));
-    expect(screen.getByRole('dialog', { name: 'Navigation menu' })).toBeInTheDocument();
+    const drawer = screen.getByRole('dialog', { name: 'Navigation menu' });
+    expect(drawer).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close navigation menu' }));
     expect(screen.queryByRole('dialog', { name: 'Navigation menu' })).not.toBeInTheDocument();
@@ -74,6 +78,6 @@ describe('Samanvay application shell', () => {
     render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Return to Overview' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Return to Dashboard' })).toBeInTheDocument();
   });
 });

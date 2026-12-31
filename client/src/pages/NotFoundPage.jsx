@@ -16,8 +16,8 @@ export function NotFoundPage() {
         <p className="mt-2 max-w-sm text-sm text-ink-muted">
           The route you requested does not exist inside the Samanvay workspace. Return to Overview to continue navigating.
         </p>
-        <Link to="/" className="mt-6">
-          <Button leftIcon={ArrowLeft}>Return to Overview</Button>
+        <Link to="/dashboard" className="mt-6">
+          <Button leftIcon={ArrowLeft}>Return to Dashboard</Button>
         </Link>
       </CardContent>
     </Card>

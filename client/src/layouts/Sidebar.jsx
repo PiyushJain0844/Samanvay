@@ -22,7 +22,7 @@ function NavContent({ collapsed = false, onNavigate }) {
               const linkEl = (
                 <NavLink
                   to={item.path}
-                  end={item.path === '/'}
+                  end={item.path === '/dashboard'}
                   onClick={onNavigate}
                   className={({ isActive }) =>
                     cn(

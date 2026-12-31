@@ -1,28 +1,30 @@
-import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { MainLayout } from '../layouts/MainLayout.jsx';
-import { OverviewPage } from '../pages/OverviewPage.jsx';
-import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
-import { NotFoundPage } from '../pages/NotFoundPage.jsx';
-import { ALL_NAV_ITEMS } from '../utils/navigation.js';
+import { Suspense } from 'react';
+import { BrowserRouter, Routes } from 'react-router-dom';
+import { LoadingState } from '../components/ui/index.js';
+import { renderPublicRoutes } from './PublicRoutes.jsx';
+import { renderProtectedRoutes } from './ProtectedRoutes.jsx';
 
-const moduleRoutes = ALL_NAV_ITEMS.filter((item) => item.path !== '/');
+export function AppRouteTree() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-surface-canvas p-6">
+          <LoadingState label="Loading Samanvay..." className="w-full max-w-sm" />
+        </div>
+      }
+    >
+      <Routes>
+        {renderPublicRoutes()}
+        {renderProtectedRoutes()}
+      </Routes>
+    </Suspense>
+  );
+}
 
 export function AppRoutes() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route element={<MainLayout />}>
-          <Route path="/" element={<OverviewPage />} />
-          {moduleRoutes.map((item) => (
-            <Route
-              key={item.key}
-              path={item.path}
-              element={<ModulePlaceholderPage item={item} />}
-            />
-          ))}
-          <Route path="*" element={<NotFoundPage />} />
-        </Route>
-      </Routes>
+      <AppRouteTree />
     </BrowserRouter>
   );
 }

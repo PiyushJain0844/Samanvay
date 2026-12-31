@@ -8,27 +8,33 @@ import {
 } from '../components/ui/index.js';
 import { SamanvayLogo } from '../components/brand/SamanvayLogo.jsx';
 import { useSidebar } from '../context/SidebarContext.jsx';
-import { findNavItemByPath } from '../utils/navigation.js';
+import { findRouteMetaByPath, PUBLIC_ROUTES } from '../utils/navigation.js';
 
 export function Topbar() {
   const { openMobile, toggleCollapsed } = useSidebar();
   const { pathname } = useLocation();
-  const activeItem = findNavItemByPath(pathname);
+  const routeMeta = findRouteMetaByPath(pathname);
 
-  const breadcrumbItems = activeItem
-    ? activeItem.path === '/'
-      ? [{ label: 'Samanvay', to: '/' }, { label: 'Overview' }]
-      : [
-          { label: 'Samanvay', to: '/' },
-          { label: activeItem.groupLabel },
-          { label: activeItem.label },
-        ]
-    : [{ label: 'Samanvay', to: '/' }, { label: 'Page Not Found' }];
+  const breadcrumbItems = routeMeta
+    ? routeMeta.item.path === '/dashboard'
+      ? [{ label: 'Samanvay', to: '/dashboard' }, { label: 'Dashboard' }]
+      : routeMeta.child && routeMeta.child.path !== routeMeta.item.path
+        ? [
+            { label: 'Samanvay', to: '/dashboard' },
+            { label: routeMeta.groupLabel },
+            { label: routeMeta.item.label, to: routeMeta.item.path },
+            { label: routeMeta.child.label },
+          ]
+        : [
+            { label: 'Samanvay', to: '/dashboard' },
+            { label: routeMeta.groupLabel },
+            { label: routeMeta.item.label },
+          ]
+    : [{ label: 'Samanvay', to: '/dashboard' }, { label: 'Page Not Found' }];
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-surface-border bg-white px-4 lg:px-6">
       <div className="flex items-center gap-3 min-w-0">
-        {/* Mobile drawer button */}
         <button
           type="button"
           onClick={openMobile}
@@ -38,7 +44,6 @@ export function Topbar() {
           <Menu className="h-4 w-4" />
         </button>
 
-        {/* Desktop sidebar toggle */}
         <button
           type="button"
           onClick={toggleCollapsed}
@@ -48,8 +53,7 @@ export function Topbar() {
           <Menu className="h-4 w-4" />
         </button>
 
-        {/* Compact logo on mobile/tablet */}
-        <Link to="/" className="shrink-0 lg:hidden" aria-label="Samanvay home">
+        <Link to="/dashboard" className="shrink-0 lg:hidden" aria-label="Samanvay dashboard">
           <SamanvayLogo compact />
         </Link>
 
@@ -59,7 +63,6 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        {/* Notification entry point placeholder */}
         <DropdownMenu
           align="right"
           trigger={
@@ -71,19 +74,31 @@ export function Topbar() {
             </span>
           }
         >
-          <div className="px-3.5 py-2.5 border-b border-surface-border">
-            <p className="text-xs font-semibold text-ink-primary">Notifications</p>
-          </div>
-          <div className="px-3.5 py-5 text-center">
-            <p className="text-xs text-ink-muted">
-              No notifications yet. Live alerts will appear once operational modules are enabled.
-            </p>
-          </div>
+          {({ close }) => (
+            <>
+              <div className="px-3.5 py-2.5 border-b border-surface-border">
+                <p className="text-xs font-semibold text-ink-primary">Notifications</p>
+              </div>
+              <div className="px-3.5 py-4 text-center">
+                <p className="text-xs text-ink-muted">
+                  No alerts yet. Live notifications activate with operational modules.
+                </p>
+              </div>
+              <div className="border-t border-surface-border px-3 py-2 text-center">
+                <Link
+                  to="/notifications"
+                  onClick={close}
+                  className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
+                >
+                  Open Notifications
+                </Link>
+              </div>
+            </>
+          )}
         </DropdownMenu>
 
         <div className="h-5 w-px bg-surface-border" aria-hidden="true" />
 
-        {/* Account menu placeholder */}
         <DropdownMenu
           align="right"
           trigger={
@@ -107,19 +122,13 @@ export function Topbar() {
               <DropdownMenuItem icon={Shield} disabled>
                 Role &amp; Permissions
               </DropdownMenuItem>
-              <DropdownMenuItem
-                icon={Settings}
-                onClick={() => {
-                  close();
-                }}
-                disabled
-              >
-                Account Settings
-              </DropdownMenuItem>
+              <Link to="/settings" onClick={close} className="block">
+                <DropdownMenuItem icon={Settings}>Settings</DropdownMenuItem>
+              </Link>
               <DropdownMenuDivider />
-              <DropdownMenuItem icon={LogIn} disabled>
-                Sign In (Coming Next)
-              </DropdownMenuItem>
+              <Link to={PUBLIC_ROUTES.LOGIN} onClick={close} className="block">
+                <DropdownMenuItem icon={LogIn}>Sign In Page</DropdownMenuItem>
+              </Link>
             </>
           )}
         </DropdownMenu>
