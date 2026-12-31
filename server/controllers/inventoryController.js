@@ -7,6 +7,11 @@ import {
   listStockTransactions,
   getStockTransactionById,
   createManualAdjustment,
+  createWarehouseLocation,
+  listWarehouseLocations,
+  updateWarehouseLocation,
+  getWarehouseSummary,
+  transferInventoryBetweenLocations,
 } from '../services/inventoryService.js';
 
 export const listBalances = asyncHandler(async (req, res) => {
@@ -56,6 +61,49 @@ export const createAdjustment = asyncHandler(async (req, res) => {
   sendSuccess(res, {
     statusCode: 201,
     message: 'Stock adjustment recorded successfully',
+    data: result,
+  });
+});
+
+export const getWarehouses = asyncHandler(async (_req, res) => {
+  const warehouses = await getWarehouseSummary();
+  sendSuccess(res, {
+    message: 'Warehouse inventory summary retrieved successfully',
+    data: { warehouses },
+  });
+});
+
+export const listLocations = asyncHandler(async (req, res) => {
+  const { locations, pagination } = await listWarehouseLocations(req.query);
+  sendSuccess(res, {
+    message: 'Warehouse locations retrieved successfully',
+    data: { locations },
+    meta: { pagination },
+  });
+});
+
+export const createLocation = asyncHandler(async (req, res) => {
+  const location = await createWarehouseLocation(req.body, req.user);
+  sendSuccess(res, {
+    statusCode: 201,
+    message: 'Warehouse location created successfully',
+    data: { location },
+  });
+});
+
+export const updateLocation = asyncHandler(async (req, res) => {
+  const location = await updateWarehouseLocation(req.params.id, req.body, req.user);
+  sendSuccess(res, {
+    message: 'Warehouse location updated successfully',
+    data: { location },
+  });
+});
+
+export const createTransfer = asyncHandler(async (req, res) => {
+  const result = await transferInventoryBetweenLocations(req.body, req.user);
+  sendSuccess(res, {
+    statusCode: 201,
+    message: 'Inventory transfer completed successfully',
     data: result,
   });
 });

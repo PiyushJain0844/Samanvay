@@ -25,6 +25,10 @@ vi.mock('../services/inventoryService.js', () => ({
     listTransactions: vi.fn(),
     getTransactionById: vi.fn(),
     createAdjustment: vi.fn(),
+    getWarehouseSummary: vi.fn().mockResolvedValue([]),
+    listLocations: vi.fn().mockResolvedValue({ locations: [], pagination: { page: 1, limit: 15, total: 0, totalPages: 1 } }),
+    createLocation: vi.fn(),
+    createTransfer: vi.fn(),
   },
 }));
 
@@ -152,6 +156,57 @@ describe('Inventory & Stock Ledger UI', () => {
           remarks: 'Cycle count verified surplus',
         })
       );
+    });
+  });
+
+  it('displays structured warehouse locations on /inventory/locations and overstock badge on /inventory', async () => {
+    inventoryService.listLocations.mockResolvedValueOnce({
+      locations: [
+        {
+          id: 'loc-1',
+          locationCode: 'WH1-ZA-R1-S2-B3',
+          warehouse: 'WH1',
+          zone: 'ZA',
+          rack: 'R1',
+          shelf: 'S2',
+          bin: 'B3',
+          maxCapacity: 500,
+          status: 'active',
+        },
+      ],
+      pagination: { page: 1, limit: 15, total: 1, totalPages: 1 },
+    });
+
+    const { unmount } = renderAs('/inventory/locations', 'warehouse_staff', ['inventory:read', 'inventory:issue']);
+    await waitFor(() => {
+      expect(screen.getByText('WH1-ZA-R1-S2-B3')).toBeInTheDocument();
+    });
+    expect(screen.getByText('R1 / S2 / B3')).toBeInTheDocument();
+    unmount();
+
+    inventoryService.list.mockResolvedValueOnce({
+      inventory: [
+        {
+          id: 'inv-over',
+          material: 'mat-2',
+          materialCodeSnapshot: 'MAT-COP-002',
+          materialNameSnapshot: 'Copper Coil',
+          unitOfMeasurement: 'KG',
+          warehouseLocation: 'WH1-ZA-R1-S2-B3',
+          totalQuantity: 250,
+          reservedQuantity: 0,
+          availableQuantity: 250,
+          reorderLevel: 50,
+          isLowStock: false,
+          isOverstock: true,
+        },
+      ],
+      pagination: { page: 1, limit: 10, total: 1, totalPages: 1 },
+    });
+
+    renderAs('/inventory', 'admin', ['inventory:read']);
+    await waitFor(() => {
+      expect(screen.getByText('Overstock')).toBeInTheDocument();
     });
   });
 });

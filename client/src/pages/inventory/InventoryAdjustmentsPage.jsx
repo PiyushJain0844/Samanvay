@@ -28,6 +28,7 @@ export function InventoryAdjustmentsPage() {
   const [warehouseLocation, setWarehouseLocation] = useState('MAIN');
   const [transactionType, setTransactionType] = useState('adjustment_in');
   const [quantity, setQuantity] = useState('');
+  const [referenceNumber, setReferenceNumber] = useState('');
   const [remarks, setRemarks] = useState('');
 
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -63,6 +64,7 @@ export function InventoryAdjustmentsPage() {
         warehouseLocation: warehouseLocation.trim().toUpperCase() || 'MAIN',
         transactionType,
         quantity: Number(quantity),
+        referenceNumber: referenceNumber.trim().toUpperCase() || undefined,
         remarks: remarks.trim(),
       });
       setConfirmOpen(false);
@@ -70,6 +72,7 @@ export function InventoryAdjustmentsPage() {
         `Adjustment posted (${res.transaction.transactionNumber}). New available qty: ${res.inventory.availableQuantity} ${res.inventory.unitOfMeasurement}.`
       );
       setQuantity('');
+      setReferenceNumber('');
       setRemarks('');
     } catch (err) {
       setError(extractApiError(err).message);
@@ -90,6 +93,9 @@ export function InventoryAdjustmentsPage() {
         </Link>
         <Link to="/inventory/ledger" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Stock Ledger
+        </Link>
+        <Link to="/inventory/locations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
+          Locations
         </Link>
         <Link to="/inventory/adjustments" className="rounded-control bg-brand-50 px-3 py-1.5 text-brand-700">
           Adjustments
@@ -175,6 +181,12 @@ export function InventoryAdjustmentsPage() {
                   required
                 />
               </div>
+              <Input
+                label="Supporting Reference # (optional)"
+                placeholder="e.g. CC-2026-04"
+                value={referenceNumber}
+                onChange={(e) => setReferenceNumber(e.target.value.toUpperCase())}
+              />
               <Textarea
                 label="Mandatory Reason"
                 rows={3}

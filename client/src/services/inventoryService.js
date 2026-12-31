@@ -42,4 +42,35 @@ export const inventoryService = {
     const { data } = await apiClient.post('/inventory/adjustments', payload);
     return data.data;
   },
+
+  async getWarehouseSummary() {
+    const { data } = await apiClient.get('/inventory/warehouses');
+    return data.data.warehouses || [];
+  },
+
+  async listLocations(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const { data } = await apiClient.get('/inventory/locations', { params: cleanParams });
+    return {
+      locations: data.data.locations || [],
+      pagination: data.meta?.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
+    };
+  },
+
+  async createLocation(payload) {
+    const { data } = await apiClient.post('/inventory/locations', payload);
+    return data.data.location;
+  },
+
+  async updateLocation(id, payload) {
+    const { data } = await apiClient.patch(`/inventory/locations/${id}`, payload);
+    return data.data.location;
+  },
+
+  async createTransfer(payload) {
+    const { data } = await apiClient.post('/inventory/transfers', payload);
+    return data.data;
+  },
 };

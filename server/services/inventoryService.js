@@ -3,6 +3,7 @@ import mongoose from 'mongoose';
 import { Inventory } from '../models/Inventory.js';
 import { StockTransaction } from '../models/StockTransaction.js';
 import { Material } from '../models/Material.js';
+import { WarehouseLocation } from '../models/WarehouseLocation.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
 
@@ -47,6 +48,13 @@ export function serializeInventory(doc, materialMeta = null) {
   const availableQuantity = Math.max(0, roundQty(totalQuantity - reservedQuantity));
   const reorderLevel = materialMeta?.reorderLevel ?? null;
   const minimumStockLevel = materialMeta?.minimumStockLevel ?? null;
+  // Derived overstock threshold (since Material master stores minimumStockLevel & reorderLevel)
+  const overstockThreshold =
+    reorderLevel && reorderLevel > 0
+      ? roundQty(reorderLevel * 2)
+      : minimumStockLevel && minimumStockLevel > 0
+        ? roundQty(minimumStockLevel * 3)
+        : null;
 
   return {
     id: src.id ?? String(src._id),
@@ -60,7 +68,9 @@ export function serializeInventory(doc, materialMeta = null) {
     availableQuantity,
     reorderLevel,
     minimumStockLevel,
+    overstockThreshold,
     isLowStock: reorderLevel !== null && availableQuantity <= reorderLevel,
+    isOverstock: overstockThreshold !== null && availableQuantity > overstockThreshold,
     lastTransactionAt: src.lastTransactionAt ?? null,
     createdAt: src.createdAt ?? null,
     updatedAt: src.updatedAt ?? null,
@@ -320,7 +330,7 @@ export async function postAcceptedGrnToInventory(grn, actor, options = {}) {
 }
 
 export async function listInventory(query = {}) {
-  const { page = 1, limit = 20, search, warehouseLocation, lowStockOnly } = query;
+  const { page = 1, limit = 20, search, warehouseLocation, lowStockOnly, overstockOnly } = query;
   const filter = {};
   if (warehouseLocation) filter.warehouseLocation = warehouseLocation.toUpperCase();
   if (search && search.trim().length > 0) {
@@ -341,8 +351,12 @@ export async function listInventory(query = {}) {
   const matMap = new Map(materials.map((m) => [String(m._id), m]));
 
   let serialized = items.map((item) => serializeInventory(item, matMap.get(String(item.material))));
+  const filtered = Boolean(lowStockOnly || overstockOnly);
   if (lowStockOnly) {
     serialized = serialized.filter((i) => i.isLowStock);
+  }
+  if (overstockOnly) {
+    serialized = serialized.filter((i) => i.isOverstock);
   }
 
   return {
@@ -350,8 +364,8 @@ export async function listInventory(query = {}) {
     pagination: {
       page,
       limit,
-      total: lowStockOnly ? serialized.length : total,
-      totalPages: Math.max(1, Math.ceil((lowStockOnly ? serialized.length : total) / limit)),
+      total: filtered ? serialized.length : total,
+      totalPages: Math.max(1, Math.ceil((filtered ? serialized.length : total) / limit)),
     },
   };
 }
@@ -472,7 +486,7 @@ export async function createManualAdjustment(payload, actor) {
         transactionType: payload.transactionType,
         referenceType: 'manual_adjustment',
         referenceId: null,
-        referenceNumber: '',
+        referenceNumber: payload.referenceNumber || '',
         quantity: payload.quantity,
         remarks: payload.remarks,
         idempotencyKey: payload.idempotencyKey,
@@ -486,4 +500,196 @@ export async function createManualAdjustment(payload, actor) {
     inventory: serializeInventory(balance, material),
     transaction: serializeTransaction(transaction),
   };
+}
+
+export function serializeLocation(doc) {
+  if (!doc) return null;
+  const src = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  return {
+    id: src.id ?? String(src._id),
+    locationCode: src.locationCode,
+    warehouse: src.warehouse,
+    zone: src.zone || '',
+    rack: src.rack || '',
+    shelf: src.shelf || '',
+    bin: src.bin || '',
+    description: src.description || '',
+    maxCapacity: src.maxCapacity ?? null,
+    status: src.status,
+    createdAt: src.createdAt ?? null,
+    updatedAt: src.updatedAt ?? null,
+  };
+}
+
+function buildLocationCode({ locationCode, warehouse, zone, rack, shelf, bin }) {
+  if (locationCode && locationCode.trim()) return locationCode.trim().toUpperCase();
+  return [warehouse, zone, rack, shelf, bin]
+    .filter((p) => p && String(p).trim().length > 0)
+    .map((p) => String(p).trim().toUpperCase())
+    .join('-');
+}
+
+export async function createWarehouseLocation(payload, actor) {
+  const code = buildLocationCode(payload);
+  const existing = await WarehouseLocation.findOne({ locationCode: code });
+  if (existing) {
+    throw AppError.conflict(
+      `Warehouse location "${code}" already exists.`,
+      [{ field: 'locationCode', message: 'Location code must be unique.' }],
+      'DUPLICATE_LOCATION_CODE'
+    );
+  }
+
+  const created = await WarehouseLocation.create({
+    locationCode: code,
+    warehouse: payload.warehouse,
+    zone: payload.zone ?? '',
+    rack: payload.rack ?? '',
+    shelf: payload.shelf ?? '',
+    bin: payload.bin ?? '',
+    description: payload.description ?? '',
+    maxCapacity: payload.maxCapacity ?? null,
+    status: 'active',
+    createdBy: actor.id,
+    updatedBy: actor.id,
+  });
+
+  return serializeLocation(created);
+}
+
+export async function listWarehouseLocations(query = {}) {
+  const { page = 1, limit = 20, search, warehouse, status } = query;
+  const filter = {};
+  if (warehouse) filter.warehouse = warehouse.toUpperCase();
+  if (status) filter.status = status;
+  if (search && search.trim().length > 0) {
+    const rx = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [{ locationCode: rx }, { warehouse: rx }, { description: rx }];
+  }
+
+  const skip = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    WarehouseLocation.find(filter).sort({ locationCode: 1 }).skip(skip).limit(limit),
+    WarehouseLocation.countDocuments(filter),
+  ]);
+
+  return {
+    locations: items.map(serializeLocation),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}
+
+export async function updateWarehouseLocation(id, payload, actor) {
+  assertValidObjectId(id, 'id');
+  const loc = await WarehouseLocation.findById(id);
+  if (!loc) throw AppError.notFound('Warehouse location not found.');
+
+  if (payload.description !== undefined) loc.description = payload.description;
+  if (payload.maxCapacity !== undefined) loc.maxCapacity = payload.maxCapacity;
+  if (payload.status !== undefined) loc.status = payload.status;
+  loc.updatedBy = actor.id;
+  await loc.save();
+
+  return serializeLocation(loc);
+}
+
+/**
+ * Warehouse-wise inventory summary grouped by locationCode prefix / warehouseLocation.
+ */
+export async function getWarehouseSummary() {
+  const balances = await Inventory.find({});
+  const materialIds = [...new Set(balances.map((b) => String(b.material)))];
+  const materials = materialIds.length > 0
+    ? await Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+    : [];
+  const matMap = new Map(materials.map((m) => [String(m._id), m]));
+
+  const map = new Map();
+  for (const b of balances) {
+    const serialized = serializeInventory(b, matMap.get(String(b.material)));
+    const key = serialized.warehouseLocation;
+    const prev = map.get(key) || {
+      warehouseLocation: key,
+      materialCount: 0,
+      totalQuantity: 0,
+      reservedQuantity: 0,
+      availableQuantity: 0,
+      lowStockCount: 0,
+      overstockCount: 0,
+    };
+    prev.materialCount += 1;
+    prev.totalQuantity = roundQty(prev.totalQuantity + serialized.totalQuantity);
+    prev.reservedQuantity = roundQty(prev.reservedQuantity + serialized.reservedQuantity);
+    prev.availableQuantity = roundQty(prev.availableQuantity + serialized.availableQuantity);
+    if (serialized.isLowStock) prev.lowStockCount += 1;
+    if (serialized.isOverstock) prev.overstockCount += 1;
+    map.set(key, prev);
+  }
+
+  return [...map.values()].sort((a, b) => a.warehouseLocation.localeCompare(b.warehouseLocation));
+}
+
+/**
+ * Transfers freely available stock atomically between two warehouse locations.
+ * Writes paired transfer_out and transfer_in immutable ledger entries so total
+ * inventory across locations remains strictly consistent.
+ */
+export async function transferInventoryBetweenLocations(payload, actor) {
+  const material = await Material.findById(payload.material);
+  if (!material) throw AppError.notFound('Referenced material not found.');
+
+  const refNum = generateTransactionNumber('TRF');
+  const now = new Date();
+
+  return executeSafely(async (session) => {
+    const outRes = await applyStockMovement(
+      {
+        materialId: material._id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitOfMeasurement: material.unitOfMeasurement,
+        warehouseLocation: payload.fromLocation,
+        transactionType: 'transfer_out',
+        referenceType: 'transfer',
+        referenceNumber: refNum,
+        quantity: payload.quantity,
+        remarks: `Transfer to ${payload.toLocation}: ${payload.remarks}`,
+        idempotencyKey: payload.idempotencyKey ? `${payload.idempotencyKey}:OUT` : undefined,
+        actor,
+        transactionDate: now,
+      },
+      session
+    );
+
+    const inRes = await applyStockMovement(
+      {
+        materialId: material._id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitOfMeasurement: material.unitOfMeasurement,
+        warehouseLocation: payload.toLocation,
+        transactionType: 'transfer_in',
+        referenceType: 'transfer',
+        referenceNumber: refNum,
+        quantity: payload.quantity,
+        remarks: `Transfer from ${payload.fromLocation}: ${payload.remarks}`,
+        idempotencyKey: payload.idempotencyKey ? `${payload.idempotencyKey}:IN` : undefined,
+        actor,
+        transactionDate: now,
+      },
+      session
+    );
+
+    return {
+      transferNumber: refNum,
+      fromInventory: serializeInventory(outRes.balance, material),
+      toInventory: serializeInventory(inRes.balance, material),
+      transactions: [serializeTransaction(outRes.transaction), serializeTransaction(inRes.transaction)],
+    };
+  });
 }

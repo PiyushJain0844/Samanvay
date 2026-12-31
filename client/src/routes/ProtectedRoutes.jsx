@@ -20,6 +20,7 @@ import { DiscrepanciesPage } from '../pages/goodsReceipts/DiscrepanciesPage.jsx'
 import { InventoryPage } from '../pages/inventory/InventoryPage.jsx';
 import { StockLedgerPage } from '../pages/inventory/StockLedgerPage.jsx';
 import { InventoryAdjustmentsPage } from '../pages/inventory/InventoryAdjustmentsPage.jsx';
+import { InventoryLocationsPage } from '../pages/inventory/InventoryLocationsPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -86,6 +87,7 @@ export function renderProtectedRoutes() {
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.inventory.allowedRoles} />}>
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/inventory/ledger" element={<StockLedgerPage />} />
+          <Route path="/inventory/locations" element={<InventoryLocationsPage />} />
           <Route path="/inventory/adjustments" element={<InventoryAdjustmentsPage />} />
         </Route>
 

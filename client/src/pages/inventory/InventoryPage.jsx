@@ -27,6 +27,7 @@ import { extractApiError } from '../../services/apiClient.js';
 
 export function InventoryPage() {
   const [items, setItems] = useState([]);
+  const [warehouses, setWarehouses] = useState([]);
   const [pagination, setPagination] = useState({ page: 1, limit: 10, total: 0, totalPages: 1 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -35,6 +36,7 @@ export function InventoryPage() {
   const [search, setSearch] = useState('');
   const [locationFilter, setLocationFilter] = useState('');
   const [lowStockOnly, setLowStockOnly] = useState(false);
+  const [overstockOnly, setOverstockOnly] = useState(false);
   const [page, setPage] = useState(1);
 
   const [detailData, setDetailData] = useState(null);
@@ -58,6 +60,7 @@ export function InventoryPage() {
         search,
         warehouseLocation: locationFilter.trim().toUpperCase(),
         lowStockOnly: lowStockOnly ? 'true' : undefined,
+        overstockOnly: overstockOnly ? 'true' : undefined,
       });
       setItems(res.inventory);
       setPagination(res.pagination);
@@ -66,11 +69,17 @@ export function InventoryPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, locationFilter, lowStockOnly]);
+  }, [page, search, locationFilter, lowStockOnly, overstockOnly]);
 
   useEffect(() => {
     loadInventory();
   }, [loadInventory]);
+
+  useEffect(() => {
+    inventoryService.getWarehouseSummary?.()
+      ?.then((data) => setWarehouses(data || []))
+      .catch(() => setWarehouses([]));
+  }, []);
 
   async function openMaterialDetail(materialId) {
     setDetailLoading(true);
@@ -92,7 +101,7 @@ export function InventoryPage() {
     lowStock: items.filter((i) => i.isLowStock).length,
   };
 
-  const hasActiveFilters = Boolean(locationFilter || lowStockOnly);
+  const hasActiveFilters = Boolean(locationFilter || lowStockOnly || overstockOnly);
 
   return (
     <PageContainer
@@ -105,6 +114,9 @@ export function InventoryPage() {
         </Link>
         <Link to="/inventory/ledger" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Stock Ledger
+        </Link>
+        <Link to="/inventory/locations" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
+          Locations
         </Link>
         <Link to="/inventory/adjustments" className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary">
           Adjustments
@@ -132,6 +144,37 @@ export function InventoryPage() {
         ))}
       </div>
 
+      {warehouses.length > 0 && (
+        <div className="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {warehouses.map((wh) => (
+            <button
+              type="button"
+              key={wh.warehouseLocation}
+              onClick={() => {
+                setLocationFilter(wh.warehouseLocation);
+                setPage(1);
+              }}
+              className="rounded-panel border border-surface-border bg-white px-4 py-3 text-left shadow-panel hover:border-brand-300 transition-colors"
+            >
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-xs font-semibold text-ink-primary">{wh.warehouseLocation}</span>
+                <span className="text-[11px] text-ink-muted">{wh.materialCount} SKU(s)</span>
+              </div>
+              <p className="mt-1.5 text-xs tabular-nums text-ink-secondary">
+                Total: {wh.totalQuantity} • Reserved: {wh.reservedQuantity} • Avail: <span className="font-semibold text-emerald-700">{wh.availableQuantity}</span>
+              </p>
+              {(wh.lowStockCount > 0 || wh.overstockCount > 0) && (
+                <p className="mt-1 text-[11px] text-amber-700">
+                  {wh.lowStockCount > 0 ? `${wh.lowStockCount} low` : ''}
+                  {wh.lowStockCount > 0 && wh.overstockCount > 0 ? ' • ' : ''}
+                  {wh.overstockCount > 0 ? `${wh.overstockCount} overstock` : ''}
+                </p>
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+
       <Card className="overflow-hidden">
         <div className="border-b border-surface-border bg-slate-50/50 px-4 py-3 sm:px-5">
           <SearchFilterBar
@@ -144,6 +187,7 @@ export function InventoryPage() {
               setSearch('');
               setLocationFilter('');
               setLowStockOnly(false);
+              setOverstockOnly(false);
               setPage(1);
             }}
             filters={
@@ -168,7 +212,19 @@ export function InventoryPage() {
                     }}
                     className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
                   />
-                  <span>Low stock only</span>
+                  <span>Low stock</span>
+                </label>
+                <label className="flex items-center gap-1.5 text-xs text-ink-secondary cursor-pointer whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={overstockOnly}
+                    onChange={(e) => {
+                      setOverstockOnly(e.target.checked);
+                      setPage(1);
+                    }}
+                    className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                  />
+                  <span>Overstock</span>
                 </label>
               </div>
             }
@@ -227,6 +283,8 @@ export function InventoryPage() {
                       <TableCell>
                         {item.isLowStock ? (
                           <StatusBadge status="CRITICAL" label="Low Stock" />
+                        ) : item.isOverstock ? (
+                          <StatusBadge status="EXCESS" label="Overstock" />
                         ) : (
                           <StatusBadge status="ACTIVE" label="Healthy" />
                         )}
