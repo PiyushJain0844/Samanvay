@@ -8,6 +8,7 @@ import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import supplierRoutes from './routes/supplierRoutes.js';
 import materialRoutes from './routes/materialRoutes.js';
+import purchaseOrderRoutes from './routes/purchaseOrderRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import {
@@ -54,6 +55,7 @@ export function createApp() {
   app.use('/api/auth', authRoutes);
   app.use('/api/suppliers', supplierRoutes);
   app.use('/api/materials', materialRoutes);
+  app.use('/api/purchase-orders', purchaseOrderRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);
