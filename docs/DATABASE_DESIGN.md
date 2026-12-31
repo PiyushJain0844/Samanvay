@@ -71,25 +71,41 @@ Every `inventoryBalances` document maintains **distinct, non-overlapping buckets
 
 *All collections include `createdAt` and `updatedAt` via Mongoose `{ timestamps: true }` unless marked append-only (only `createdAt`).*
 
-### 4.1 `users`
-| Field | Type | Constraints / Notes |
-| --- | --- | --- |
-| `_id` | ObjectId | PK |
-| `employeeCode` | String | Required, unique, uppercase |
-| `fullName` | String | Required, trimmed |
-| `email` | String | Required, unique, lowercase |
-| `passwordHash` | String | Required, `select: false` (bcrypt cost 12) |
-| `role` | String | Enum: `ADMIN`, `PURCHASE_MANAGER`, `GATE_STAFF`, `WAREHOUSE_STAFF`, `PRODUCTION_MANAGER`, `PLANT_MANAGER` |
-| `department` | String | Optional |
-| `phone` | String | Optional |
-| `status` | String | Enum: `ACTIVE`, `INACTIVE`, `LOCKED` (default `ACTIVE`) |
-| `failedLoginAttempts` | Number | Default `0` |
-| `lockUntil` | Date | Nullable |
-| `mustChangePassword` | Boolean | Default `false` |
-| `lastLoginAt` | Date | Nullable |
-| `createdBy` | ObjectId | Ref `users` |
+### 4.1 `users` *(Implemented in `server/models/User.js`)*
 
-- **Indexes:** `{ email: 1 }` (unique), `{ employeeCode: 1 }` (unique), `{ role: 1, status: 1 }`.
+| Field | Type | Required | Constraints / Validation / Notes |
+| --- | --- | :---: | --- |
+| `_id` | ObjectId | Auto | Primary key |
+| `fullName` | String | Yes | Trimmed, `minlength: 2`, `maxlength: 100` |
+| `email` | String | Yes | Trimmed, normalized `lowercase`, `maxlength: 254`, email format regex, unique index |
+| `passwordHash` | String | Yes | `select: false`, `minlength: 20` (bcrypt hash only; never plaintext or serialized) |
+| `employeeId` | String | No | Trimmed, normalized `uppercase`, `2–30` chars (`A-Z`, `0-9`, `-`, `_`), sparse unique index |
+| `phoneNumber` | String | No | Trimmed, `7–15` digits (optional `+`, spaces, hyphens, parentheses) |
+| `role` | String | Yes | Lowercase enum, **no admin default** (see controlled role list below) |
+| `department` | String | No | Lowercase enum: `administration`, `procurement`, `security`, `warehouse`, `production`, `quality`, `management`, `operations` |
+| `isActive` | Boolean | Yes | Default `true` (soft deactivation preserves historical traceability) |
+| `lastLoginAt` | Date | No | Default `null` |
+| `failedLoginAttempts` | Number | No | Default `0`, `min: 0`, `select: false` (account lockout tracking) |
+| `lockUntil` | Date | No | Default `null`, `select: false` |
+| `mustChangePassword` | Boolean | No | Default `false` |
+| `createdAt` | Date | Auto | Managed by Mongoose `timestamps: true` |
+| `updatedAt` | Date | Auto | Managed by Mongoose `timestamps: true` |
+
+**Controlled Role Definitions (`server/config/roles.js`):**
+- `admin` — System Administrator
+- `purchase_manager` — Purchase Manager
+- `gate_staff` — Security Gate Staff
+- `warehouse_staff` — Warehouse / Stores Staff
+- `production_manager` — Production Manager
+- `plant_manager` — Plant Manager
+
+**Indexes:**
+- `{ email: 1 }` — unique (`uniq_users_email`)
+- `{ employeeId: 1 }` — unique, sparse (`uniq_users_employee_id_sparse`)
+- `{ role: 1, isActive: 1 }` — non-unique query index (`idx_users_role_is_active`)
+
+**Safe Serialization (`server/utils/userSerializer.js`):**
+- `toJSON` transform, `user.toSafeObject()`, and `serializeUser(user)` use an explicit field allowlist that excludes `passwordHash`, `failedLoginAttempts`, `lockUntil`, and `__v`.
 
 ### 4.2 `refreshTokens`
 | Field | Type | Constraints / Notes |
