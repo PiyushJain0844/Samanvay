@@ -3,6 +3,8 @@ import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from '../utils/jwt.js';
 import { isValidObjectId } from '../utils/dbHelpers.js';
+import { serializeUser } from '../utils/userSerializer.js';
+import { getPermissionsForRole } from '../config/permissions.js';
 
 function extractToken(req) {
   const cookieToken = req.cookies?.[AUTH_COOKIE_NAME];
@@ -48,23 +50,14 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     );
   }
 
-  req.user = user;
-  req.auth = { userId: String(user._id), role: user.role };
+  const safeUser = serializeUser(user);
+  req.user = safeUser;
+  req.auth = {
+    userId: safeUser.id,
+    role: safeUser.role,
+    permissions: getPermissionsForRole(safeUser.role),
+  };
   next();
 });
 
-export function requireRoles(...allowedRoles) {
-  return (req, _res, next) => {
-    if (!req.user) {
-      return next(AppError.unauthorized('Authentication is required.', 'AUTH_REQUIRED'));
-    }
-
-    if (!allowedRoles.includes(req.user.role)) {
-      return next(
-        AppError.forbidden('You do not have permission to perform this action.', 'FORBIDDEN')
-      );
-    }
-
-    return next();
-  };
-}
+export { requireRoles } from './rbacMiddleware.js';

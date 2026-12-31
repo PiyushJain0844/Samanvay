@@ -112,4 +112,48 @@ For clean implementation in Express middleware (`requirePermission(...)`), these
 
 - **Dual Verification on GRN (`grnRequireDualVerification`):** When enabled in `settings`, the `grn:post` service verifies `grn.verifiedBy !== grn.createdBy` (unless plant operates single-clerk shifts where it stays `false`).
 - **Force-Release of Stock Reservations:** If a critical production order needs stock currently reserved by a lower-priority order, `PLANT_MANAGER` can release the reservation with a mandatory audit reason, immediately notifying the `PRODUCTION_MANAGER`.
-- **Deactivated User Tokens:** When `ADMIN` changes a user's role or sets `status: 'INACTIVE'`, the backend revokes all active `refreshTokens` for that user immediately and `authMiddleware` checks live user status/role so access stops on the next request.
+- **Deactivated User Tokens:** When `ADMIN` changes a user's role or sets `status: 'INACTIVE'`, the backend revokes all active sessions immediately and `authenticate` checks live user status and `tokenVersion` so access stops on the next request.
+
+## 6. Implemented Backend Authentication & RBAC Architecture
+
+### 6.1 Canonical Role Keys (`server/config/roles.js`)
+Database and API role values use lowercase snake_case enums:
+- `admin`
+- `purchase_manager`
+- `gate_staff`
+- `warehouse_staff`
+- `production_manager`
+- `plant_manager`
+
+### 6.2 Centralized Permission Registry (`server/config/permissions.js`)
+All route-level authorization rules reference `PERMISSIONS` constants and `ROLE_PERMISSIONS` mappings in one file so permissions can evolve without editing individual route files. Helper functions:
+- `getPermissionsForRole(role)`
+- `hasPermission(role, permission)`
+- `hasAllPermissions(role, requiredPermissions)`
+- `hasAnyPermission(role, candidatePermissions)`
+
+### 6.3 Authentication & Authorization Flow
+
+```mermaid
+flowchart TD
+    REQ["Incoming Protected API Request"] --> EXT["Extract JWT from HttpOnly Cookie (samanvay_token) or Bearer Header"]
+    EXT -->|"Missing"| R401A["401 AUTH_REQUIRED"]
+    EXT -->|"Present"| VER["Verify JWT Signature, Issuer, Audience, Expiry"]
+    VER -->|"Expired / Invalid"| R401B["401 TOKEN_EXPIRED / AUTH_REQUIRED"]
+    VER -->|"Valid"| DB["Load Live User from MongoDB"]
+    DB -->|"Not Found"| R401C["401 AUTH_REQUIRED"]
+    DB -->|"isActive === false"| R403A["403 ACCOUNT_INACTIVE"]
+    DB -->|"tokenVersion !== payload.tv"| R401D["401 TOKEN_REVOKED"]
+    DB -->|"Active & Valid"| ATTACH["Attach Safe User (req.user) + req.auth (userId, role, permissions)"]
+    ATTACH --> RBAC{"RBAC Middleware (requireRoles / requirePermission)"}
+    RBAC -->|"Unauthorized"| LOG["Safe Structured AUTHZ_DENIED Log (No Secrets)"] --> R403B["403 FORBIDDEN"]
+    RBAC -->|"Authorized"| AUD["prepareAuditContext() (Sensitive Routes)"] --> HANDLER["Controller / Service Handler"]
+```
+
+### 6.4 API Access Rules & Middleware Usage
+- `authenticate` (`server/middleware/authMiddleware.js`) — Mandatory on every protected route; returns **HTTP `401`** when credentials are missing, invalid, expired, or revoked, and **HTTP `403`** when an account is inactive.
+- `requireRoles(...roles)` (`server/middleware/rbacMiddleware.js`) — Supports single or multiple permitted roles.
+- `requirePermission(...perms)` / `requireAnyPermission(...perms)` — Centralized capability checks returning **HTTP `403`** on denial.
+- `preventSelfRoleEscalation()` — Blocks non-admin callers from assigning or modifying `role` in request payloads (`403 ROLE_ESCALATION_DENIED`).
+- `prepareAuditContext(action, module)` (`server/middleware/auditMiddleware.js`) — Attaches sanitized actor/request metadata (`requestId`, `ipAddress`, `userAgent`, never credentials) for transactional audit logging.
+- `GET /api/auth/permissions` — Returns `{ role, permissions }` for the authenticated user so the frontend can adapt navigation UX while the backend remains the sole security authority.

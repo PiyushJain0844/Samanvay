@@ -41,6 +41,16 @@ export const me = asyncHandler(async (req, res) => {
   });
 });
 
+export const getPermissions = asyncHandler(async (req, res) => {
+  sendSuccess(res, {
+    message: 'Permissions retrieved',
+    data: {
+      role: req.auth.role,
+      permissions: req.auth.permissions,
+    },
+  });
+});
+
 export const logout = asyncHandler(async (_req, res) => {
   res.clearCookie(AUTH_COOKIE_NAME, getClearAuthCookieOptions());
 

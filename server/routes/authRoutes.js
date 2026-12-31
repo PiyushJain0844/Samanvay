@@ -1,6 +1,8 @@
 import { Router } from 'express';
-import { USER_ROLES } from '../config/roles.js';
-import { authenticate, requireRoles } from '../middleware/authMiddleware.js';
+import { PERMISSIONS } from '../config/permissions.js';
+import { authenticate } from '../middleware/authMiddleware.js';
+import { requirePermission } from '../middleware/rbacMiddleware.js';
+import { prepareAuditContext } from '../middleware/auditMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import { loginRateLimiter } from '../middleware/rateLimiters.js';
 import {
@@ -8,7 +10,14 @@ import {
   registerSchema,
   changePasswordSchema,
 } from '../validators/authValidator.js';
-import { login, register, me, logout, changePassword } from '../controllers/authController.js';
+import {
+  login,
+  register,
+  me,
+  getPermissions,
+  logout,
+  changePassword,
+} from '../controllers/authController.js';
 
 const router = Router();
 
@@ -16,15 +25,18 @@ router.post('/login', loginRateLimiter, validateRequest({ body: loginSchema }), 
 router.post(
   '/register',
   authenticate,
-  requireRoles(USER_ROLES.ADMIN),
+  requirePermission(PERMISSIONS.USERS_MANAGE),
+  prepareAuditContext('USER_CREATED', 'users'),
   validateRequest({ body: registerSchema }),
   register
 );
 router.get('/me', authenticate, me);
+router.get('/permissions', authenticate, getPermissions);
 router.post('/logout', logout);
 router.patch(
   '/change-password',
   authenticate,
+  prepareAuditContext('PASSWORD_CHANGED', 'auth'),
   validateRequest({ body: changePasswordSchema }),
   changePassword
 );

@@ -1,0 +1,182 @@
+import { USER_ROLES } from './roles.js';
+
+/**
+ * Canonical module:action permission registry for Samanvay.
+ * Centralized here so permissions can be tuned without changing route code.
+ */
+export const PERMISSIONS = Object.freeze({
+  // Users & Roles
+  USERS_READ: 'users:read',
+  USERS_MANAGE: 'users:manage',
+
+  // Master Data
+  SUPPLIERS_READ: 'suppliers:read',
+  SUPPLIERS_MANAGE: 'suppliers:manage',
+  MATERIALS_READ: 'materials:read',
+  MATERIALS_MANAGE: 'materials:manage',
+
+  // Procurement & Inbound Flow
+  PURCHASE_ORDERS_READ: 'purchase_orders:read',
+  PURCHASE_ORDERS_MANAGE: 'purchase_orders:manage',
+  PURCHASE_ORDERS_APPROVE: 'purchase_orders:approve',
+  DISPATCHES_READ: 'dispatches:read',
+  DISPATCHES_MANAGE: 'dispatches:manage',
+  GATE_ARRIVALS_READ: 'gate_arrivals:read',
+  GATE_ARRIVALS_MANAGE: 'gate_arrivals:manage',
+  GOODS_RECEIPTS_READ: 'goods_receipts:read',
+  GOODS_RECEIPTS_VERIFY: 'goods_receipts:verify',
+  GOODS_RECEIPTS_POST: 'goods_receipts:post',
+  DISCREPANCIES_READ: 'discrepancies:read',
+  DISCREPANCIES_MANAGE: 'discrepancies:manage',
+
+  // Inventory & Ledger
+  INVENTORY_READ: 'inventory:read',
+  INVENTORY_ISSUE: 'inventory:issue',
+  INVENTORY_ADJUST_REQUEST: 'inventory:adjust_request',
+  INVENTORY_ADJUST_APPROVE: 'inventory:adjust_approve',
+  LEDGER_READ: 'ledger:read',
+
+  // Production & Shortages
+  PRODUCTION_READ: 'production:read',
+  PRODUCTION_MANAGE: 'production:manage',
+  READINESS_READ: 'readiness:read',
+  READINESS_EVALUATE: 'readiness:evaluate',
+  SHORTAGES_READ: 'shortages:read',
+  SHORTAGES_MANAGE: 'shortages:manage',
+
+  // Dashboards, Reports, Audit & Settings
+  DASHBOARDS_READ: 'dashboards:read',
+  REPORTS_PROCUREMENT: 'reports:procurement',
+  REPORTS_GATE: 'reports:gate',
+  REPORTS_INVENTORY: 'reports:inventory',
+  REPORTS_PRODUCTION: 'reports:production',
+  AUDIT_LOGS_READ: 'audit_logs:read',
+  SETTINGS_READ: 'settings:read',
+  SETTINGS_MANAGE: 'settings:manage',
+  NOTIFICATIONS_OWN: 'notifications:own',
+});
+
+const ALL_PERMISSION_VALUES = Object.freeze(Object.values(PERMISSIONS));
+
+/**
+ * Initial role-to-permission matrix aligned with business responsibilities.
+ */
+export const ROLE_PERMISSIONS = Object.freeze({
+  [USER_ROLES.ADMIN]: ALL_PERMISSION_VALUES,
+
+  [USER_ROLES.PURCHASE_MANAGER]: Object.freeze([
+    PERMISSIONS.DASHBOARDS_READ,
+    PERMISSIONS.NOTIFICATIONS_OWN,
+    PERMISSIONS.SUPPLIERS_READ,
+    PERMISSIONS.SUPPLIERS_MANAGE,
+    PERMISSIONS.MATERIALS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_MANAGE,
+    PERMISSIONS.DISPATCHES_READ,
+    PERMISSIONS.DISPATCHES_MANAGE,
+    PERMISSIONS.GATE_ARRIVALS_READ,
+    PERMISSIONS.GOODS_RECEIPTS_READ,
+    PERMISSIONS.DISCREPANCIES_READ,
+    PERMISSIONS.DISCREPANCIES_MANAGE,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.SHORTAGES_READ,
+    PERMISSIONS.REPORTS_PROCUREMENT,
+    PERMISSIONS.REPORTS_INVENTORY,
+  ]),
+
+  [USER_ROLES.GATE_STAFF]: Object.freeze([
+    PERMISSIONS.DASHBOARDS_READ,
+    PERMISSIONS.NOTIFICATIONS_OWN,
+    PERMISSIONS.SUPPLIERS_READ,
+    PERMISSIONS.MATERIALS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_READ,
+    PERMISSIONS.DISPATCHES_READ,
+    PERMISSIONS.GATE_ARRIVALS_READ,
+    PERMISSIONS.GATE_ARRIVALS_MANAGE,
+    PERMISSIONS.REPORTS_GATE,
+  ]),
+
+  [USER_ROLES.WAREHOUSE_STAFF]: Object.freeze([
+    PERMISSIONS.DASHBOARDS_READ,
+    PERMISSIONS.NOTIFICATIONS_OWN,
+    PERMISSIONS.SUPPLIERS_READ,
+    PERMISSIONS.MATERIALS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_READ,
+    PERMISSIONS.DISPATCHES_READ,
+    PERMISSIONS.GATE_ARRIVALS_READ,
+    PERMISSIONS.GOODS_RECEIPTS_READ,
+    PERMISSIONS.GOODS_RECEIPTS_VERIFY,
+    PERMISSIONS.GOODS_RECEIPTS_POST,
+    PERMISSIONS.DISCREPANCIES_READ,
+    PERMISSIONS.DISCREPANCIES_MANAGE,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.INVENTORY_ISSUE,
+    PERMISSIONS.INVENTORY_ADJUST_REQUEST,
+    PERMISSIONS.LEDGER_READ,
+    PERMISSIONS.PRODUCTION_READ,
+    PERMISSIONS.REPORTS_INVENTORY,
+    PERMISSIONS.REPORTS_GATE,
+  ]),
+
+  [USER_ROLES.PRODUCTION_MANAGER]: Object.freeze([
+    PERMISSIONS.DASHBOARDS_READ,
+    PERMISSIONS.NOTIFICATIONS_OWN,
+    PERMISSIONS.MATERIALS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_READ,
+    PERMISSIONS.DISPATCHES_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.PRODUCTION_READ,
+    PERMISSIONS.PRODUCTION_MANAGE,
+    PERMISSIONS.READINESS_READ,
+    PERMISSIONS.READINESS_EVALUATE,
+    PERMISSIONS.SHORTAGES_READ,
+    PERMISSIONS.SHORTAGES_MANAGE,
+    PERMISSIONS.REPORTS_PRODUCTION,
+    PERMISSIONS.REPORTS_INVENTORY,
+  ]),
+
+  [USER_ROLES.PLANT_MANAGER]: Object.freeze([
+    PERMISSIONS.DASHBOARDS_READ,
+    PERMISSIONS.NOTIFICATIONS_OWN,
+    PERMISSIONS.USERS_READ,
+    PERMISSIONS.SUPPLIERS_READ,
+    PERMISSIONS.MATERIALS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_READ,
+    PERMISSIONS.PURCHASE_ORDERS_APPROVE,
+    PERMISSIONS.DISPATCHES_READ,
+    PERMISSIONS.GATE_ARRIVALS_READ,
+    PERMISSIONS.GOODS_RECEIPTS_READ,
+    PERMISSIONS.DISCREPANCIES_READ,
+    PERMISSIONS.INVENTORY_READ,
+    PERMISSIONS.INVENTORY_ADJUST_APPROVE,
+    PERMISSIONS.LEDGER_READ,
+    PERMISSIONS.PRODUCTION_READ,
+    PERMISSIONS.READINESS_READ,
+    PERMISSIONS.READINESS_EVALUATE,
+    PERMISSIONS.SHORTAGES_READ,
+    PERMISSIONS.REPORTS_PROCUREMENT,
+    PERMISSIONS.REPORTS_GATE,
+    PERMISSIONS.REPORTS_INVENTORY,
+    PERMISSIONS.REPORTS_PRODUCTION,
+    PERMISSIONS.AUDIT_LOGS_READ,
+    PERMISSIONS.SETTINGS_READ,
+  ]),
+});
+
+export function getPermissionsForRole(role) {
+  return ROLE_PERMISSIONS[role] || Object.freeze([]);
+}
+
+export function hasPermission(role, permission) {
+  return getPermissionsForRole(role).includes(permission);
+}
+
+export function hasAllPermissions(role, requiredPermissions = []) {
+  const granted = getPermissionsForRole(role);
+  return requiredPermissions.every((perm) => granted.includes(perm));
+}
+
+export function hasAnyPermission(role, candidatePermissions = []) {
+  const granted = getPermissionsForRole(role);
+  return candidatePermissions.some((perm) => granted.includes(perm));
+}
