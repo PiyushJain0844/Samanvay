@@ -1,36 +1,73 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { AuthProvider } from '../context/AuthContext.jsx';
 import { AppRouteTree } from '../routes/AppRoutes.jsx';
+import { authService } from '../services/authService.js';
 
-function renderAt(path) {
+vi.mock('../services/authService.js', () => ({
+  authService: {
+    login: vi.fn(),
+    fetchCurrentUser: vi.fn(),
+    fetchPermissions: vi.fn(),
+    logout: vi.fn(),
+    changePassword: vi.fn(),
+  },
+}));
+
+const ADMIN_USER = {
+  id: 'u-1',
+  fullName: 'Vikram Deshmukh',
+  email: 'vikram@samanvay.example',
+  role: 'admin',
+  department: 'administration',
+  isActive: true,
+};
+
+function renderAt(path, user = ADMIN_USER) {
+  authService.fetchCurrentUser.mockResolvedValueOnce(user);
+  authService.fetchPermissions.mockResolvedValueOnce({ role: user?.role || null, permissions: [] });
   return render(
-    <MemoryRouter initialEntries={[path]}>
-      <AppRouteTree />
-    </MemoryRouter>
+    <AuthProvider>
+      <MemoryRouter initialEntries={[path]}>
+        <AppRouteTree />
+      </MemoryRouter>
+    </AuthProvider>
   );
 }
 
 describe('Samanvay routing architecture', () => {
-  it('renders public auth routes (/login and /forgot-password)', () => {
-    const { unmount } = renderAt('/login');
-    expect(screen.getByRole('heading', { name: 'Sign in to Samanvay' })).toBeInTheDocument();
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders public auth routes (/login and /forgot-password) when signed out', async () => {
+    const { unmount } = renderAt('/login', null);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Sign in to Samanvay' })).toBeInTheDocument();
+    });
     expect(screen.getByRole('link', { name: 'Forgot password?' })).toBeInTheDocument();
     unmount();
 
-    renderAt('/forgot-password');
-    expect(screen.getByRole('heading', { name: 'Password recovery' })).toBeInTheDocument();
+    renderAt('/forgot-password', null);
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Password recovery' })).toBeInTheDocument();
+    });
     expect(screen.getByRole('link', { name: 'Back to Sign In' })).toBeInTheDocument();
   });
 
-  it('redirects / to /dashboard', () => {
+  it('redirects / to /dashboard for authenticated users', async () => {
     renderAt('/');
-    expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
+    });
   });
 
-  it('redirects legacy /production-readiness to nested /production/readiness', () => {
+  it('redirects legacy /production-readiness to nested /production/readiness', async () => {
     renderAt('/production-readiness');
-    expect(screen.getByRole('heading', { name: 'Production – Readiness' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Production – Readiness' })).toBeInTheDocument();
+    });
   });
 
   it.each([
@@ -51,13 +88,20 @@ describe('Samanvay routing architecture', () => {
     ['/users', 'User Management'],
     ['/audit-logs', 'Audit Logs'],
     ['/settings', 'Settings'],
-  ])('loads route %s with heading %s', (path, heading) => {
+    ['/account', 'Account & Security'],
+  ])('loads route %s with heading %s', async (path, heading) => {
     renderAt(path);
-    expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: heading })).toBeInTheDocument();
+    });
   });
 
-  it('keeps parent sidebar link active when navigating nested tabs', () => {
+  it('keeps parent sidebar link active when navigating nested tabs', async () => {
     renderAt('/production');
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Production' })).toBeInTheDocument();
+    });
+
     const prodLink = screen.getAllByRole('link', { name: 'Production' })[0];
     expect(prodLink).toHaveAttribute('aria-current', 'page');
 
@@ -66,8 +110,10 @@ describe('Samanvay routing architecture', () => {
     expect(prodLink).toHaveAttribute('aria-current', 'page');
   });
 
-  it('shows 404 page for /register since public registration is disabled', () => {
+  it('shows 404 page for /register since public registration is disabled', async () => {
     renderAt('/register');
-    expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { name: 'Page not found' })).toBeInTheDocument();
+    });
   });
 });

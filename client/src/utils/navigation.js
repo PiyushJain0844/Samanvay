@@ -50,6 +50,8 @@ export const NAVIGATION_GROUPS = [
           'Manage verified vendor records, lead times, contacts, and active procurement eligibility.',
         plannedStage: 'Planned with Master Data module.',
         actionLabel: 'Add Supplier',
+        allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'plant_manager'],
+        requiredPermissions: ['suppliers:read'],
       },
       {
         key: 'materials',
@@ -60,6 +62,8 @@ export const NAVIGATION_GROUPS = [
           'Standardise raw materials, components, SKUs, units of measure, and reorder thresholds.',
         plannedStage: 'Planned with Master Data module.',
         actionLabel: 'Add Material',
+        allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
+        requiredPermissions: ['materials:read'],
       },
     ],
   },
@@ -76,6 +80,8 @@ export const NAVIGATION_GROUPS = [
           'Issue and track procurement commitments without prematurely increasing available inventory.',
         plannedStage: 'Planned with Procurement module.',
         actionLabel: 'Create PO',
+        allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
+        requiredPermissions: ['purchase_orders:read'],
       },
       {
         key: 'dispatches',
@@ -86,6 +92,8 @@ export const NAVIGATION_GROUPS = [
           'Track supplier shipments, transporter details, vehicle numbers, and expected arrival dates.',
         plannedStage: 'Planned with Inbound Tracking module.',
         actionLabel: 'Record Dispatch',
+        allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
+        requiredPermissions: ['dispatches:read'],
       },
       {
         key: 'gate-arrivals',
@@ -96,6 +104,8 @@ export const NAVIGATION_GROUPS = [
           'Record physical vehicle arrivals, security seal verification, dock assignments, and exits.',
         plannedStage: 'Planned with Gate Security module.',
         actionLabel: 'Log Gate Entry',
+        allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'plant_manager'],
+        requiredPermissions: ['gate_arrivals:read'],
       },
       {
         key: 'goods-receipts',
@@ -106,6 +116,8 @@ export const NAVIGATION_GROUPS = [
           'Verify unloaded quantities, isolate damaged or rejected goods, and post accepted stock once.',
         plannedStage: 'Planned with Warehouse Verification module.',
         actionLabel: 'Create GRN',
+        allowedRoles: ['admin', 'purchase_manager', 'warehouse_staff', 'plant_manager'],
+        requiredPermissions: ['goods_receipts:read'],
       },
     ],
   },
@@ -122,6 +134,8 @@ export const NAVIGATION_GROUPS = [
           'Monitor on-hand, reserved, available, quarantined, and rejected balances with full ledger traceability.',
         plannedStage: 'Planned with Inventory & Ledger module.',
         actionLabel: 'Request Adjustment',
+        allowedRoles: ['admin', 'purchase_manager', 'warehouse_staff', 'production_manager', 'plant_manager'],
+        requiredPermissions: ['inventory:read'],
         children: [
           {
             key: 'inventory-balances',
@@ -155,6 +169,8 @@ export const NAVIGATION_GROUPS = [
           'Manage manufacturing requirements, calculate readiness from verified stock, and track material shortages.',
         plannedStage: 'Planned with Production Readiness module.',
         actionLabel: 'New Requirement',
+        allowedRoles: ['admin', 'warehouse_staff', 'production_manager', 'plant_manager'],
+        requiredPermissions: ['production:read'],
         children: [
           {
             key: 'production-requirements',
@@ -217,7 +233,8 @@ export const NAVIGATION_GROUPS = [
         path: '/users',
         icon: Users,
         isAdmin: true,
-        allowedRoles: ['ADMIN'],
+        allowedRoles: ['admin'],
+        requiredPermissions: ['users:manage'],
         description:
           'Administer internal user accounts, role assignments, password resets, and account lockout recovery.',
         plannedStage: 'Planned with Authentication & RBAC module.',
@@ -229,7 +246,8 @@ export const NAVIGATION_GROUPS = [
         path: '/audit-logs',
         icon: History,
         isAdmin: true,
-        allowedRoles: ['ADMIN', 'PLANT_MANAGER'],
+        allowedRoles: ['admin', 'plant_manager'],
+        requiredPermissions: ['audit_logs:read'],
         description:
           'Read-only immutable trail of critical business operations, approvals, inventory changes, and security events.',
         plannedStage: 'Planned with Audit Logging module.',
@@ -240,7 +258,8 @@ export const NAVIGATION_GROUPS = [
         label: 'Settings',
         path: '/settings',
         icon: Settings,
-        allowedRoles: ['ADMIN', 'PLANT_MANAGER'],
+        allowedRoles: ['admin', 'plant_manager'],
+        requiredPermissions: ['settings:read'],
         description:
           'Configure plant defaults, document numbering prefixes, approval thresholds, and operational policies.',
         plannedStage: 'Planned with Settings module.',

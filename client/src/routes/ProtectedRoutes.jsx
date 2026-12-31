@@ -2,6 +2,7 @@ import { Route, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout.jsx';
 import { OverviewPage } from '../pages/OverviewPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
+import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
 import { ProtectedRouteGuard } from './ProtectedRouteGuard.jsx';
 import { ALL_NAV_ITEMS } from '../utils/navigation.js';
@@ -14,58 +15,83 @@ export function renderProtectedRoutes() {
       <Route element={<MainLayout />}>
         <Route path="/" element={<Navigate to="/dashboard" replace />} />
         <Route path="/dashboard" element={<OverviewPage />} />
+        <Route path="/account" element={<AccountPage />} />
 
         {/* Master Data */}
-        <Route
-          path="/suppliers"
-          element={<ModulePlaceholderPage item={moduleByKey.suppliers} />}
-        />
-        <Route
-          path="/materials"
-          element={<ModulePlaceholderPage item={moduleByKey.materials} />}
-        />
+        <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.suppliers.allowedRoles} />}>
+          <Route
+            path="/suppliers"
+            element={<ModulePlaceholderPage item={moduleByKey.suppliers} />}
+          />
+        </Route>
+        <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.materials.allowedRoles} />}>
+          <Route
+            path="/materials"
+            element={<ModulePlaceholderPage item={moduleByKey.materials} />}
+          />
+        </Route>
 
         {/* Inbound Material Flow */}
         <Route
-          path="/purchase-orders"
-          element={<ModulePlaceholderPage item={moduleByKey['purchase-orders']} />}
-        />
+          element={
+            <ProtectedRouteGuard allowedRoles={moduleByKey['purchase-orders'].allowedRoles} />
+          }
+        >
+          <Route
+            path="/purchase-orders"
+            element={<ModulePlaceholderPage item={moduleByKey['purchase-orders']} />}
+          />
+        </Route>
+        <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.dispatches.allowedRoles} />}>
+          <Route
+            path="/dispatches"
+            element={<ModulePlaceholderPage item={moduleByKey.dispatches} />}
+          />
+        </Route>
         <Route
-          path="/dispatches"
-          element={<ModulePlaceholderPage item={moduleByKey.dispatches} />}
-        />
+          element={<ProtectedRouteGuard allowedRoles={moduleByKey['gate-arrivals'].allowedRoles} />}
+        >
+          <Route
+            path="/gate-arrivals"
+            element={<ModulePlaceholderPage item={moduleByKey['gate-arrivals']} />}
+          />
+        </Route>
         <Route
-          path="/gate-arrivals"
-          element={<ModulePlaceholderPage item={moduleByKey['gate-arrivals']} />}
-        />
-        <Route
-          path="/goods-receipts"
-          element={<ModulePlaceholderPage item={moduleByKey['goods-receipts']} />}
-        />
+          element={<ProtectedRouteGuard allowedRoles={moduleByKey['goods-receipts'].allowedRoles} />}
+        >
+          <Route
+            path="/goods-receipts"
+            element={<ModulePlaceholderPage item={moduleByKey['goods-receipts']} />}
+          />
+        </Route>
 
         {/* Inventory with nested sub-routes */}
-        <Route
-          path="/inventory"
-          element={<ModulePlaceholderPage item={moduleByKey.inventory} />}
-        >
-          <Route index element={null} />
-          <Route path="ledger" element={null} />
-          <Route path="adjustments" element={null} />
+        <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.inventory.allowedRoles} />}>
+          <Route
+            path="/inventory"
+            element={<ModulePlaceholderPage item={moduleByKey.inventory} />}
+          >
+            <Route index element={null} />
+            <Route path="ledger" element={null} />
+            <Route path="adjustments" element={null} />
+          </Route>
         </Route>
 
         {/* Production with nested sub-routes */}
-        <Route
-          path="/production"
-          element={<ModulePlaceholderPage item={moduleByKey.production} />}
-        >
-          <Route index element={null} />
-          <Route path="readiness" element={null} />
-          <Route path="shortages" element={null} />
+        <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.production.allowedRoles} />}>
+          <Route
+            path="/production"
+            element={<ModulePlaceholderPage item={moduleByKey.production} />}
+          >
+            <Route index element={null} />
+            <Route path="readiness" element={null} />
+            <Route path="shortages" element={null} />
+          </Route>
+          <Route
+            path="/production-readiness"
+            element={<Navigate to="/production/readiness" replace />}
+          />
         </Route>
-        <Route
-          path="/production-readiness"
-          element={<Navigate to="/production/readiness" replace />}
-        />
 
         {/* Analytics & Alerts */}
         <Route
@@ -76,22 +102,22 @@ export function renderProtectedRoutes() {
           path="/notifications"
           element={<ModulePlaceholderPage item={moduleByKey.notifications} />}
         />
-        <Route
-          path="/settings"
-          element={<ModulePlaceholderPage item={moduleByKey.settings} />}
-        />
 
         {/* Administrative route group */}
-        <Route element={<ProtectedRouteGuard allowedRoles={['ADMIN']} />}>
+        <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'plant_manager']} />}>
           <Route
-            path="/users"
-            element={<ModulePlaceholderPage item={moduleByKey.users} />}
+            path="/settings"
+            element={<ModulePlaceholderPage item={moduleByKey.settings} />}
           />
-        </Route>
-        <Route element={<ProtectedRouteGuard allowedRoles={['ADMIN', 'PLANT_MANAGER']} />}>
           <Route
             path="/audit-logs"
             element={<ModulePlaceholderPage item={moduleByKey['audit-logs']} />}
+          />
+        </Route>
+        <Route element={<ProtectedRouteGuard allowedRoles={['admin']} />}>
+          <Route
+            path="/users"
+            element={<ModulePlaceholderPage item={moduleByKey.users} />}
           />
         </Route>
 
