@@ -7,6 +7,8 @@ import purchaseOrderRoutes from './purchaseOrderRoutes.js';
 import dispatchRoutes from './dispatchRoutes.js';
 import gateArrivalRoutes from './gateArrivalRoutes.js';
 import goodsReceiptRoutes from './goodsReceiptRoutes.js';
+import qualityInspectionRoutes from './qualityInspectionRoutes.js';
+import discrepancyRoutes from './discrepancyRoutes.js';
 
 const router = Router();
 
@@ -18,5 +20,7 @@ router.use('/purchase-orders', purchaseOrderRoutes);
 router.use('/dispatches', dispatchRoutes);
 router.use('/gate-arrivals', gateArrivalRoutes);
 router.use('/goods-receipts', goodsReceiptRoutes);
+router.use('/quality-inspections', qualityInspectionRoutes);
+router.use('/discrepancies', discrepancyRoutes);
 
 export default router;

@@ -103,6 +103,27 @@ export function GoodsReceiptsPage() {
         )
       }
     >
+      <div className="mb-4 flex flex-wrap gap-2 border-b border-surface-border pb-2 text-xs font-medium">
+        <Link
+          to="/goods-receipts"
+          className="rounded-control bg-brand-50 px-3 py-1.5 text-brand-700"
+        >
+          Receipts
+        </Link>
+        <Link
+          to="/goods-receipts/quality"
+          className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary"
+        >
+          Quality Inspections
+        </Link>
+        <Link
+          to="/goods-receipts/discrepancies"
+          className="rounded-control px-3 py-1.5 text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary"
+        >
+          Discrepancies
+        </Link>
+      </div>
+
       <div className="mb-4 flex items-start gap-2.5 rounded-panel border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs leading-5 text-blue-900">
         <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
         <p>

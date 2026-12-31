@@ -15,6 +15,8 @@ import { GateArrivalDetailPage } from '../pages/gateArrivals/GateArrivalDetailPa
 import { GoodsReceiptsPage } from '../pages/goodsReceipts/GoodsReceiptsPage.jsx';
 import { CreateGoodsReceiptPage } from '../pages/goodsReceipts/CreateGoodsReceiptPage.jsx';
 import { GoodsReceiptDetailPage } from '../pages/goodsReceipts/GoodsReceiptDetailPage.jsx';
+import { QualityInspectionsPage } from '../pages/goodsReceipts/QualityInspectionsPage.jsx';
+import { DiscrepanciesPage } from '../pages/goodsReceipts/DiscrepanciesPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -69,6 +71,8 @@ export function renderProtectedRoutes() {
           element={<ProtectedRouteGuard allowedRoles={moduleByKey['goods-receipts'].allowedRoles} />}
         >
           <Route path="/goods-receipts" element={<GoodsReceiptsPage />} />
+          <Route path="/goods-receipts/quality" element={<QualityInspectionsPage />} />
+          <Route path="/goods-receipts/discrepancies" element={<DiscrepanciesPage />} />
           <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'warehouse_staff']} />}>
             <Route path="/goods-receipts/new" element={<CreateGoodsReceiptPage />} />
           </Route>

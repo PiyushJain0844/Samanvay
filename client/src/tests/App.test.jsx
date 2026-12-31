@@ -66,10 +66,10 @@ describe('Samanvay application shell', () => {
       expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
     });
 
-    const link = screen.getAllByRole('link', { name: 'Goods Receipts' })[0];
+    const link = screen.getAllByRole('link', { name: 'Reports' })[0];
     fireEvent.click(link);
-    expect(screen.getByRole('heading', { name: 'Goods Receipts' })).toBeInTheDocument();
-    expect(screen.getByText('Goods Receipts is not active yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Reports' })).toBeInTheDocument();
+    expect(screen.getByText('Reports is not active yet')).toBeInTheDocument();
     expect(link).toHaveAttribute('aria-current', 'page');
   });
 
