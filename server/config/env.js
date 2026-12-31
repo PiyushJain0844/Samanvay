@@ -10,6 +10,9 @@ const rawEnvSchema = z.object({
   CLIENT_ORIGIN: z.string().optional(),
   MONGODB_URI: z.string().optional(),
   MONGO_URI: z.string().optional(),
+  MONGODB_MAX_POOL_SIZE: z.coerce.number().int().min(1).max(100).default(10),
+  MONGODB_SERVER_SELECTION_TIMEOUT_MS: z.coerce.number().int().min(500).max(60000).default(5000),
+  MONGODB_AUTO_INDEX: z.enum(['true', 'false']).optional(),
   JWT_SECRET: z.string().optional(),
   JWT_ACCESS_SECRET: z.string().optional(),
   JWT_EXPIRES_IN: z.string().optional(),
@@ -35,6 +38,10 @@ export function validateEnv(sourceEnv = process.env) {
   const mongodbUri = (data.MONGODB_URI || data.MONGO_URI || '').trim();
   const jwtSecret = (data.JWT_SECRET || data.JWT_ACCESS_SECRET || '').trim();
   const jwtExpiresIn = (data.JWT_EXPIRES_IN || data.JWT_ACCESS_EXPIRES_IN || '15m').trim();
+  const autoIndex =
+    data.MONGODB_AUTO_INDEX !== undefined
+      ? data.MONGODB_AUTO_INDEX === 'true'
+      : data.NODE_ENV !== 'production';
 
   if (data.NODE_ENV === 'production') {
     const missing = [];
@@ -64,6 +71,9 @@ export function validateEnv(sourceEnv = process.env) {
     CLIENT_URL: clientUrl,
     ALLOWED_ORIGINS: allowedOrigins,
     MONGODB_URI: mongodbUri,
+    MONGODB_MAX_POOL_SIZE: data.MONGODB_MAX_POOL_SIZE,
+    MONGODB_SERVER_SELECTION_TIMEOUT_MS: data.MONGODB_SERVER_SELECTION_TIMEOUT_MS,
+    MONGODB_AUTO_INDEX: autoIndex,
     JWT_SECRET: jwtSecret,
     JWT_EXPIRES_IN: jwtExpiresIn,
     JWT_REFRESH_SECRET: (data.JWT_REFRESH_SECRET || '').trim(),

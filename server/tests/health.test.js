@@ -14,6 +14,7 @@ describe('Samanvay API foundation', () => {
     expect(res.body.data.status).toBe('ok');
     expect(res.body.data.environment).toBe('test');
     expect(res.body.data.database).toBe('not_configured');
+    expect(res.body.data.databaseReady).toBe(false);
     expect(Number.isNaN(Date.parse(res.body.data.timestamp))).toBe(false);
 
     // Security headers & request correlation

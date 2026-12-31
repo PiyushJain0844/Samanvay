@@ -465,3 +465,26 @@ Every `inventoryBalances` document maintains **distinct, non-overlapping buckets
 **`counters`** (atomic sequence generator):
 - `_id`: String key (e.g., `'GRN-2026'`, `'PO-2026'`, `'TXN-2026'`)
 - `seq`: Number (atomically incremented via `$inc: { seq: 1 }`)
+
+---
+
+## 5. Mongoose Data Integrity Conventions & Transaction Deployment Requirements
+
+### 5.1 Standardized Conventions (`server/utils/dbHelpers.js`)
+- **Collection Naming:** Use camelCase collection names registered in `COLLECTION_NAMES` matching the 19 collections above (including the 12 primary operational collections: `users`, `suppliers`, `materials`, `purchaseOrders`, `dispatches`, `gateArrivals`, `goodsReceipts`, `inventoryBalances`, `stockTransactions`, `productionRequirements`, `notifications`, `auditLogs`).
+- **ObjectId References:** Store cross-collection relationships as `mongoose.Schema.Types.ObjectId` with explicit `ref` matching the model name. Validate incoming route IDs using `assertValidObjectId(id, fieldName)` (returns `400 INVALID_ID` rather than leaking raw CastErrors).
+- **Timestamps:** Mutable models inherit `baseSchemaOptions` (`timestamps: true`, `strict: true`, `versionKey: 'version'`). Append-only ledgers (`stockTransactions`, `auditLogs`) override timestamps to `{ createdAt: true, updatedAt: false }`.
+- **Required Fields & Schema Validation:** Mark mandatory domain fields `required: true`, apply `trim: true` on codes/names, enforce enums and `min: 0` on quantities, and mirror API validation rules (Zod) at the Mongoose layer as a second line of defense.
+- **Unique Indexes:** Define unique constraints explicitly on business keys (`email`, `employeeCode`, `supplierCode`, `materialCode`, document numbers) and idempotency keys (`postingIdempotencyKey`, ledger posting compound key). Disable automatic runtime index builds in production (`MONGODB_AUTO_INDEX=false`) and build indexes deliberately during deployment.
+- **Atomic Operations:** Prefer conditional `findOneAndUpdate` filters (e.g., `{ _id, status: 'VERIFIED', isPosted: false }`) and `withTransaction(session)` for all balance-affecting mutations.
+
+### 5.2 Multi-Document Transaction Deployment Requirements
+MongoDB multi-document ACID transactions (`withTransaction` using `readConcern: 'snapshot'` and `writeConcern: 'majority'`) **require a Replica Set or Sharded Cluster**. Standalone `mongod` instances cannot execute transactions.
+
+- **Production (Recommended):** Use **MongoDB Atlas** (all tiers run as a replica set by default) with a least-privilege database user, IP allowlist, TLS (`mongodb+srv://`), and automated backups.
+- **Local Development (Windows PowerShell):**
+  1. Start `mongod` with `--replSet rs0` (e.g., `mongod --dbpath C:\data\db --replSet rs0`).
+  2. Initialize once via `mongosh`: `rs.initiate()`.
+  3. Set `MONGODB_URI=mongodb://127.0.0.1:27017/samanvay?replicaSet=rs0` in `server/.env`.
+- On startup, `server/server.js` invokes `checkTransactionSupport()` and logs a warning if connected to a standalone instance.
+
