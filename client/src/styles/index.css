@@ -1,3 +1,34 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+@layer base {
+  :root {
+    --color-brand-primary: #1d4ed8;
+    --color-brand-primary-hover: #1e40af;
+    --color-surface-canvas: #f6f7f9;
+    --color-surface-panel: #ffffff;
+    --color-surface-border: #e2e8f0;
+    --color-ink-primary: #0f172a;
+    --color-ink-secondary: #334155;
+    --color-ink-muted: #64748b;
+  }
+
+  html,
+  body {
+    overflow-x: hidden;
+    color: var(--color-ink-primary);
+    background-color: var(--color-surface-canvas);
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-brand-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}

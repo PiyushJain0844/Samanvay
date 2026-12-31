@@ -1,30 +1,26 @@
 import { Outlet } from 'react-router-dom';
-import { Factory } from 'lucide-react';
+import { SidebarProvider } from '../context/SidebarContext.jsx';
+import { Sidebar } from './Sidebar.jsx';
+import { Topbar } from './Topbar.jsx';
 
 export function MainLayout() {
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col">
-      <header className="border-b border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-5xl items-center gap-3 px-6 py-4">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-slate-900 text-white">
-            <Factory className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-base font-semibold tracking-tight text-slate-900">Samanvay</h1>
-            <p className="text-xs text-slate-500">
-              Industrial Material Tracking &amp; Production Readiness Platform
-            </p>
-          </div>
+    <SidebarProvider>
+      <div className="flex min-h-screen w-full overflow-x-hidden bg-surface-canvas text-ink-primary">
+        <Sidebar />
+        <div className="flex min-w-0 flex-1 flex-col">
+          <Topbar />
+          <main className="flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8">
+            <div className="mx-auto w-full max-w-7xl">
+              <Outlet />
+            </div>
+          </main>
+          <footer className="border-t border-surface-border bg-white px-4 py-3 text-center text-[11px] text-ink-muted sm:flex sm:items-center sm:justify-between lg:px-8">
+            <span>Samanvay — Connecting Materials. Coordinating Production.</span>
+            <span>Industrial Material Tracking &amp; Production Readiness Platform</span>
+          </footer>
         </div>
-      </header>
-
-      <main className="mx-auto w-full max-w-5xl flex-1 px-6 py-12">
-        <Outlet />
-      </main>
-
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-xs text-slate-500">
-        Samanvay MERN Monorepo Foundation
-      </footer>
-    </div>
+      </div>
+    </SidebarProvider>
   );
 }
