@@ -6,6 +6,7 @@ import { prepareAuditContext } from '../middleware/auditMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
 import {
   createGateArrivalSchema,
+  updateGateArrivalSchema,
   createVerificationSchema,
   updateVerificationSchema,
   forwardToWarehouseSchema,
@@ -16,6 +17,8 @@ import {
   createArrival,
   listArrivals,
   getArrival,
+  updateArrival,
+  getHistory,
   verify,
   getVerification,
   updateVerification,
@@ -46,6 +49,21 @@ router.get(
   requirePermission(PERMISSIONS.GATE_ARRIVALS_READ),
   validateRequest({ params: gateArrivalIdParamSchema }),
   getArrival
+);
+
+router.patch(
+  '/:id',
+  requirePermission(PERMISSIONS.GATE_ARRIVALS_MANAGE),
+  prepareAuditContext('GATE_ARRIVAL_UPDATED', 'gateArrivals'),
+  validateRequest({ params: gateArrivalIdParamSchema, body: updateGateArrivalSchema }),
+  updateArrival
+);
+
+router.get(
+  '/:id/history',
+  requirePermission(PERMISSIONS.GATE_ARRIVALS_READ),
+  validateRequest({ params: gateArrivalIdParamSchema }),
+  getHistory
 );
 
 router.post(

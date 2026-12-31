@@ -8,10 +8,18 @@ function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-export function serializeGateArrival(arrival) {
+function mapVerificationToArrivalStatus(status) {
+  if (status === 'verified') return 'verification_completed';
+  if (status === 'rejected') return 'rejected_at_gate';
+  if (status === 'discrepancy_found') return 'verification_pending';
+  if (status === 'forwarded_to_warehouse') return 'sent_to_warehouse';
+  return 'arrived';
+}
+
+export function serializeGateArrival(arrival, expectedDispatch = null) {
   if (!arrival) return null;
   const src = typeof arrival.toObject === 'function' ? arrival.toObject() : arrival;
-  return {
+  const base = {
     id: src.id ?? String(src._id),
     gateEntryNumber: src.gateEntryNumber,
     dispatch: src.dispatch ? String(src.dispatch._id ?? src.dispatch) : null,
@@ -26,7 +34,19 @@ export function serializeGateArrival(arrival) {
     driverPhone: src.driverPhone || '',
     expectedPackages: src.expectedPackages ?? 0,
     arrivalTime: src.arrivalTime,
+    arrivalDateTime: src.arrivalDateTime ?? src.arrivalTime,
+    gateStaff: src.gateStaff ? String(src.gateStaff) : null,
     dockAssigned: src.dockAssigned || '',
+    securityRemarks: src.securityRemarks || '',
+    vehicleCondition: src.vehicleCondition || 'good',
+    documentReferences: {
+      invoiceNumber: src.documentReferences?.invoiceNumber || '',
+      challanNumber: src.documentReferences?.challanNumber || '',
+      eWayBillNumber: src.documentReferences?.eWayBillNumber || '',
+      lrNumber: src.documentReferences?.lrNumber || '',
+    },
+    isPartialDelivery: Boolean(src.isPartialDelivery),
+    arrivalStatus: src.arrivalStatus || mapVerificationToArrivalStatus(src.status),
     status: src.status,
     verificationStatus: src.verificationStatus,
     latestVerification: src.latestVerification ? String(src.latestVerification) : null,
@@ -36,6 +56,29 @@ export function serializeGateArrival(arrival) {
     createdAt: src.createdAt ?? null,
     updatedAt: src.updatedAt ?? null,
   };
+
+  if (expectedDispatch) {
+    base.expectedDispatch = {
+      dispatchNumber: expectedDispatch.dispatchNumber,
+      vehicleNumber: expectedDispatch.vehicleNumber,
+      driverName: expectedDispatch.driverName || '',
+      driverPhone: expectedDispatch.driverPhone || '',
+      transporterName: expectedDispatch.transporterName || '',
+      expectedArrivalDate: expectedDispatch.expectedArrivalDate,
+      invoiceNumber: expectedDispatch.invoiceNumber || '',
+      eWayBillNumber: expectedDispatch.eWayBillNumber || '',
+      trackingNumber: expectedDispatch.trackingNumber || '',
+      totalPackages: expectedDispatch.totalPackages ?? 0,
+      items: (expectedDispatch.items || []).map((i) => ({
+        materialCodeSnapshot: i.materialCodeSnapshot,
+        materialNameSnapshot: i.materialNameSnapshot,
+        dispatchedQuantity: i.dispatchedQuantity,
+        unitOfMeasurement: i.unitOfMeasurement,
+      })),
+    };
+  }
+
+  return base;
 }
 
 export function serializeVerification(verif) {
@@ -129,8 +172,9 @@ function assertCompleteForVerifiedStatus(payload) {
 }
 
 /**
- * Logs a vehicle gate arrival linked to an existing Supplier Dispatch.
- * Strictly NEVER modifies inventory (BR-03).
+ * Registers a vehicle gate arrival linked to a valid Supplier Dispatch.
+ * Strictly enforces: supplier match, no duplicate gate entry, no duplicate
+ * dispatch arrival unless partial delivery is explicitly enabled, and BR-03.
  */
 export async function createGateArrival(payload, actor) {
   const existingEntry = await GateArrival.findOne({ gateEntryNumber: payload.gateEntryNumber });
@@ -147,7 +191,27 @@ export async function createGateArrival(payload, actor) {
     throw AppError.notFound('Referenced supplier dispatch not found.');
   }
 
-  if (!['prepared', 'in_transit', 'delayed'].includes(dispatch.dispatchStatus)) {
+  if (payload.supplier && String(payload.supplier) !== String(dispatch.supplier)) {
+    throw AppError.unprocessable(
+      'Arrival supplier must match the supplier dispatch.',
+      [{ field: 'supplier', message: 'Supplier mismatch with selected dispatch.' }],
+      'SUPPLIER_MISMATCH'
+    );
+  }
+
+  const isPartial = Boolean(payload.isPartialDelivery);
+  const allowedStatuses = isPartial
+    ? ['prepared', 'in_transit', 'delayed', 'arrived_at_gate']
+    : ['prepared', 'in_transit', 'delayed'];
+
+  if (!allowedStatuses.includes(dispatch.dispatchStatus)) {
+    if (dispatch.dispatchStatus === 'arrived_at_gate' && !isPartial) {
+      throw AppError.conflict(
+        'A gate arrival has already been registered for this dispatch. Enable partial delivery for an additional vehicle.',
+        [{ field: 'dispatch', message: 'Duplicate arrival for dispatch.' }],
+        'DUPLICATE_DISPATCH_ARRIVAL'
+      );
+    }
     throw AppError.unprocessable(
       `Cannot log arrival for dispatch in status "${dispatch.dispatchStatus}".`,
       [],
@@ -155,7 +219,7 @@ export async function createGateArrival(payload, actor) {
     );
   }
 
-  const now = new Date();
+  const arrivalTime = payload.arrivalDateTime || new Date();
   const arrival = await GateArrival.create({
     gateEntryNumber: payload.gateEntryNumber,
     dispatch: dispatch._id,
@@ -169,38 +233,69 @@ export async function createGateArrival(payload, actor) {
     driverName: payload.driverName ?? dispatch.driverName ?? '',
     driverPhone: payload.driverPhone ?? dispatch.driverPhone ?? '',
     expectedPackages: dispatch.totalPackages ?? 0,
-    arrivalTime: now,
+    arrivalTime,
+    arrivalDateTime: arrivalTime,
+    gateStaff: actor.id,
     dockAssigned: payload.dockAssigned ?? '',
+    securityRemarks: payload.securityRemarks ?? '',
+    vehicleCondition: payload.vehicleCondition ?? 'good',
+    documentReferences: {
+      invoiceNumber: payload.documentReferences?.invoiceNumber ?? dispatch.invoiceNumber ?? '',
+      challanNumber: payload.documentReferences?.challanNumber ?? '',
+      eWayBillNumber: payload.documentReferences?.eWayBillNumber ?? dispatch.eWayBillNumber ?? '',
+      lrNumber: payload.documentReferences?.lrNumber ?? dispatch.trackingNumber ?? '',
+    },
+    isPartialDelivery: isPartial,
+    arrivalStatus: 'arrived',
     status: 'arrived',
     verificationStatus: 'pending',
     remarks: payload.remarks ?? '',
     createdBy: actor.id,
     updatedBy: actor.id,
+    history: [
+      {
+        action: isPartial ? 'PARTIAL_ARRIVAL_REGISTERED' : 'ARRIVAL_REGISTERED',
+        previousStatus: null,
+        newStatus: 'arrived',
+        performedBy: actor.id,
+        actorName: actor.fullName || '',
+        actorRole: actor.role || '',
+        reason: payload.securityRemarks || payload.remarks || 'Vehicle logged at plant gate.',
+        timestamp: arrivalTime,
+      },
+    ],
   });
 
-  // Reflect physical arrival on linked dispatch
+  // Update dispatch status to arrived_at_gate
+  const prevDispatchStatus = dispatch.dispatchStatus;
   dispatch.dispatchStatus = 'arrived_at_gate';
   dispatch.updatedBy = actor.id;
   dispatch.history.push({
     action: 'ARRIVED_AT_GATE',
-    previousStatus: dispatch.dispatchStatus,
+    previousStatus: prevDispatchStatus,
     newStatus: 'arrived_at_gate',
     performedBy: actor.id,
     actorName: actor.fullName || '',
     actorRole: actor.role || '',
     reason: `Gate entry ${arrival.gateEntryNumber} logged.`,
-    timestamp: now,
+    timestamp: arrivalTime,
   });
   await dispatch.save();
 
-  return serializeGateArrival(arrival);
+  return serializeGateArrival(arrival, dispatch);
 }
 
 export async function listGateArrivals(query = {}) {
-  const { page = 1, limit = 20, search, status, verificationStatus } = query;
+  const { page = 1, limit = 20, search, status, arrivalStatus, verificationStatus, fromDate, toDate } = query;
   const filter = {};
   if (status) filter.status = status;
+  if (arrivalStatus) filter.arrivalStatus = arrivalStatus;
   if (verificationStatus) filter.verificationStatus = verificationStatus;
+  if (fromDate || toDate) {
+    filter.arrivalTime = {};
+    if (fromDate) filter.arrivalTime.$gte = new Date(fromDate);
+    if (toDate) filter.arrivalTime.$lte = new Date(toDate);
+  }
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [
@@ -209,6 +304,7 @@ export async function listGateArrivals(query = {}) {
       { poNumberSnapshot: rx },
       { supplierNameSnapshot: rx },
       { vehicleNumber: rx },
+      { driverName: rx },
     ];
   }
 
@@ -219,7 +315,7 @@ export async function listGateArrivals(query = {}) {
   ]);
 
   return {
-    gateArrivals: items.map(serializeGateArrival),
+    gateArrivals: items.map((item) => serializeGateArrival(item)),
     pagination: {
       page,
       limit,
@@ -233,7 +329,76 @@ export async function getGateArrivalById(id) {
   assertValidObjectId(id, 'id');
   const arrival = await GateArrival.findById(id);
   if (!arrival) throw AppError.notFound('Gate arrival record not found.');
+
+  let expectedDispatch = null;
+  if (arrival.dispatch) {
+    expectedDispatch = await SupplierDispatch.findById(arrival.dispatch);
+  }
+  return serializeGateArrival(arrival, expectedDispatch);
+}
+
+export async function updateGateArrival(id, payload, actor) {
+  assertValidObjectId(id, 'id');
+  const arrival = await GateArrival.findById(id);
+  if (!arrival) throw AppError.notFound('Gate arrival record not found.');
+
+  if (['forwarded_to_warehouse', 'sent_to_warehouse', 'completed'].includes(arrival.status)) {
+    throw AppError.unprocessable(
+      'Gate arrival details cannot be modified after being sent to the warehouse.',
+      [],
+      'GATE_ARRIVAL_LOCKED'
+    );
+  }
+
+  if (payload.vehicleNumber !== undefined) arrival.vehicleNumber = payload.vehicleNumber;
+  if (payload.driverName !== undefined) arrival.driverName = payload.driverName;
+  if (payload.driverPhone !== undefined) arrival.driverPhone = payload.driverPhone;
+  if (payload.dockAssigned !== undefined) arrival.dockAssigned = payload.dockAssigned;
+  if (payload.securityRemarks !== undefined) arrival.securityRemarks = payload.securityRemarks;
+  if (payload.vehicleCondition !== undefined) arrival.vehicleCondition = payload.vehicleCondition;
+  if (payload.remarks !== undefined) arrival.remarks = payload.remarks;
+  if (payload.documentReferences) {
+    arrival.documentReferences = {
+      ...(arrival.documentReferences || {}),
+      ...payload.documentReferences,
+    };
+  }
+
+  const now = new Date();
+  arrival.updatedBy = actor.id;
+  if (!Array.isArray(arrival.history)) arrival.history = [];
+  arrival.history.push({
+    action: 'ARRIVAL_UPDATED',
+    previousStatus: arrival.arrivalStatus || arrival.status,
+    newStatus: arrival.arrivalStatus || arrival.status,
+    performedBy: actor.id,
+    actorName: actor.fullName || '',
+    actorRole: actor.role || '',
+    reason: payload.securityRemarks || payload.remarks || 'Gate arrival details updated.',
+    timestamp: now,
+  });
+  await arrival.save();
+
   return serializeGateArrival(arrival);
+}
+
+export async function getGateArrivalHistory(id) {
+  assertValidObjectId(id, 'id');
+  const arrival = await GateArrival.findById(id).select('gateEntryNumber status arrivalStatus history');
+  if (!arrival) throw AppError.notFound('Gate arrival record not found.');
+
+  const verification = await GateVerification.findOne({ gateArrival: arrival._id });
+  const combined = [...(arrival.history || []), ...(verification?.history || [])].sort(
+    (a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime()
+  );
+
+  return {
+    gateArrivalId: String(arrival._id),
+    gateEntryNumber: arrival.gateEntryNumber,
+    status: arrival.status,
+    arrivalStatus: arrival.arrivalStatus || mapVerificationToArrivalStatus(arrival.status),
+    history: combined,
+  };
 }
 
 /**
@@ -263,13 +428,14 @@ export async function verifyGateArrival(arrivalId, payload, actor) {
     payload.documentsVerified
   );
   const now = new Date();
+  const nextArrivalStatus = mapVerificationToArrivalStatus(payload.verificationStatus);
 
-  // Atomically guard arrival verificationStatus === 'pending' against races
   const lockedArrival = await GateArrival.findOneAndUpdate(
     { _id: arrivalId, verificationStatus: 'pending' },
     {
       $set: {
         status: payload.verificationStatus,
+        arrivalStatus: nextArrivalStatus,
         verificationStatus: payload.verificationStatus,
         updatedBy: actor.id,
       },
@@ -335,9 +501,13 @@ export async function getGateVerification(arrivalId) {
   const arrival = await GateArrival.findById(arrivalId);
   if (!arrival) throw AppError.notFound('Gate arrival record not found.');
 
+  let expectedDispatch = null;
+  if (arrival.dispatch) {
+    expectedDispatch = await SupplierDispatch.findById(arrival.dispatch);
+  }
   const verification = await GateVerification.findOne({ gateArrival: arrival._id });
   return {
-    gateArrival: serializeGateArrival(arrival),
+    gateArrival: serializeGateArrival(arrival, expectedDispatch),
     verification: verification ? serializeVerification(verification) : null,
   };
 }
@@ -347,7 +517,7 @@ export async function updateGateVerification(arrivalId, payload, actor) {
   const arrival = await GateArrival.findById(arrivalId);
   if (!arrival) throw AppError.notFound('Gate arrival record not found.');
 
-  if (['forwarded_to_warehouse', 'completed'].includes(arrival.status)) {
+  if (['forwarded_to_warehouse', 'sent_to_warehouse', 'completed'].includes(arrival.status)) {
     throw AppError.unprocessable(
       'Verification cannot be modified after arrival has been forwarded to warehouse.',
       [],
@@ -376,15 +546,9 @@ export async function updateGateVerification(arrivalId, payload, actor) {
   const previousStatus = verification.verificationStatus;
   verification.vehicleNumberVerified = nextVehicleVerified;
   verification.supplierVerified = nextSupplierVerified;
-  if (payload.dispatchRefVerified !== undefined) {
-    verification.dispatchRefVerified = payload.dispatchRefVerified;
-  }
-  if (payload.purchaseOrderRefVerified !== undefined) {
-    verification.purchaseOrderRefVerified = payload.purchaseOrderRefVerified;
-  }
-  if (payload.driverDetailsVerified !== undefined) {
-    verification.driverDetailsVerified = payload.driverDetailsVerified;
-  }
+  if (payload.dispatchRefVerified !== undefined) verification.dispatchRefVerified = payload.dispatchRefVerified;
+  if (payload.purchaseOrderRefVerified !== undefined) verification.purchaseOrderRefVerified = payload.purchaseOrderRefVerified;
+  if (payload.driverDetailsVerified !== undefined) verification.driverDetailsVerified = payload.driverDetailsVerified;
   verification.documentsVerified = nextDocs;
   if (payload.packageCount !== undefined) verification.packageCount = payload.packageCount;
   if (payload.conditionRemarks !== undefined) verification.conditionRemarks = payload.conditionRemarks;
@@ -408,6 +572,7 @@ export async function updateGateVerification(arrivalId, payload, actor) {
   await verification.save();
 
   arrival.status = nextStatus;
+  arrival.arrivalStatus = mapVerificationToArrivalStatus(nextStatus);
   arrival.verificationStatus = nextStatus;
   arrival.updatedBy = actor.id;
   await arrival.save();
@@ -423,7 +588,7 @@ export async function forwardArrivalToWarehouse(arrivalId, payload, actor) {
   const arrival = await GateArrival.findById(arrivalId);
   if (!arrival) throw AppError.notFound('Gate arrival record not found.');
 
-  if (arrival.status === 'forwarded_to_warehouse') {
+  if (arrival.status === 'forwarded_to_warehouse' || arrival.arrivalStatus === 'sent_to_warehouse') {
     throw AppError.conflict(
       'This gate arrival has already been forwarded to the warehouse.',
       [],
@@ -445,6 +610,7 @@ export async function forwardArrivalToWarehouse(arrivalId, payload, actor) {
     {
       $set: {
         status: 'forwarded_to_warehouse',
+        arrivalStatus: 'sent_to_warehouse',
         dockAssigned: payload.dockAssigned ?? arrival.dockAssigned,
         forwardedToWarehouseAt: now,
         forwardedBy: actor.id,

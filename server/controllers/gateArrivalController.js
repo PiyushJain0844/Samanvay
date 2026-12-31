@@ -4,6 +4,8 @@ import {
   createGateArrival,
   listGateArrivals,
   getGateArrivalById,
+  updateGateArrival,
+  getGateArrivalHistory,
   verifyGateArrival,
   getGateVerification,
   updateGateVerification,
@@ -33,6 +35,22 @@ export const getArrival = asyncHandler(async (req, res) => {
   sendSuccess(res, {
     message: 'Gate arrival retrieved successfully',
     data: { gateArrival },
+  });
+});
+
+export const updateArrival = asyncHandler(async (req, res) => {
+  const gateArrival = await updateGateArrival(req.params.id, req.body, req.user);
+  sendSuccess(res, {
+    message: 'Gate arrival updated successfully',
+    data: { gateArrival },
+  });
+});
+
+export const getHistory = asyncHandler(async (req, res) => {
+  const data = await getGateArrivalHistory(req.params.id);
+  sendSuccess(res, {
+    message: 'Gate arrival history retrieved successfully',
+    data,
   });
 });
 

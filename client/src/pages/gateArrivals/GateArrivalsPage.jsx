@@ -28,12 +28,21 @@ import { gateArrivalService } from '../../services/gateArrivalService.js';
 import { dispatchService } from '../../services/dispatchService.js';
 import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
+import { formatDate } from '../../utils/purchaseOrders.js';
 
 const VERIFICATION_FILTER_OPTIONS = [
   { value: 'pending', label: 'Pending' },
   { value: 'verified', label: 'Verified' },
   { value: 'discrepancy_found', label: 'Discrepancy Found' },
   { value: 'rejected', label: 'Rejected' },
+];
+
+const ARRIVAL_STATUS_FILTER_OPTIONS = [
+  { value: 'arrived', label: 'Arrived' },
+  { value: 'verification_pending', label: 'Verification Pending' },
+  { value: 'verification_completed', label: 'Verification Completed' },
+  { value: 'sent_to_warehouse', label: 'Sent to Warehouse' },
+  { value: 'rejected_at_gate', label: 'Rejected at Gate' },
 ];
 
 export function GateArrivalsPage() {
@@ -48,17 +57,29 @@ export function GateArrivalsPage() {
 
   const [searchInput, setSearchInput] = useState('');
   const [search, setSearch] = useState('');
+  const [arrivalStatusFilter, setArrivalStatusFilter] = useState('');
   const [verificationFilter, setVerificationFilter] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
   const [page, setPage] = useState(1);
 
   const [logOpen, setLogOpen] = useState(false);
   const [expectedDispatches, setExpectedDispatches] = useState([]);
   const [gateEntryNumber, setGateEntryNumber] = useState('');
-  const [selectedDispatch, setSelectedDispatch] = useState('');
+  const [selectedDispatchId, setSelectedDispatchId] = useState('');
+  const [vehicleNumber, setVehicleNumber] = useState('');
+  const [driverName, setDriverName] = useState('');
+  const [driverPhone, setDriverPhone] = useState('');
   const [dockAssigned, setDockAssigned] = useState('');
-  const [remarks, setRemarks] = useState('');
+  const [vehicleCondition, setVehicleCondition] = useState('good');
+  const [invoiceNumber, setInvoiceNumber] = useState('');
+  const [challanNumber, setChallanNumber] = useState('');
+  const [securityRemarks, setSecurityRemarks] = useState('');
+  const [isPartialDelivery, setIsPartialDelivery] = useState(false);
   const [modalError, setModalError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  const selectedDispatch = expectedDispatches.find((d) => d.id === selectedDispatchId) || null;
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -76,7 +97,10 @@ export function GateArrivalsPage() {
         page,
         limit: 10,
         search,
+        arrivalStatus: arrivalStatusFilter,
         verificationStatus: verificationFilter,
+        fromDate,
+        toDate,
       });
       setArrivals(result.gateArrivals);
       setPagination(result.pagination);
@@ -85,7 +109,7 @@ export function GateArrivalsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, verificationFilter]);
+  }, [page, search, arrivalStatusFilter, verificationFilter, fromDate, toDate]);
 
   useEffect(() => {
     loadArrivals();
@@ -94,30 +118,55 @@ export function GateArrivalsPage() {
   function openLogModal() {
     setModalError('');
     setGateEntryNumber('');
-    setSelectedDispatch('');
+    setSelectedDispatchId('');
+    setVehicleNumber('');
+    setDriverName('');
+    setDriverPhone('');
     setDockAssigned('');
-    setRemarks('');
+    setVehicleCondition('good');
+    setInvoiceNumber('');
+    setChallanNumber('');
+    setSecurityRemarks('');
+    setIsPartialDelivery(false);
     setLogOpen(true);
     Promise.all([
       dispatchService.list({ dispatchStatus: 'in_transit', limit: 50 }),
-      dispatchService.list({ dispatchStatus: 'prepared', limit: 50 }),
       dispatchService.list({ dispatchStatus: 'delayed', limit: 50 }),
+      dispatchService.list({ dispatchStatus: 'prepared', limit: 50 }),
+      dispatchService.list({ dispatchStatus: 'arrived_at_gate', limit: 50 }),
     ])
-      .then(([inTransit, prepared, delayed]) => {
+      .then(([inTransit, delayed, prepared, arrived]) => {
         setExpectedDispatches([
           ...inTransit.dispatches,
           ...delayed.dispatches,
           ...prepared.dispatches,
+          ...arrived.dispatches,
         ]);
       })
       .catch(() => setExpectedDispatches([]));
   }
 
+  function handleSelectDispatch(id) {
+    setSelectedDispatchId(id);
+    const dsp = expectedDispatches.find((d) => d.id === id);
+    if (dsp) {
+      setVehicleNumber(dsp.vehicleNumber || '');
+      setDriverName(dsp.driverName || '');
+      setDriverPhone(dsp.driverPhone || '');
+      setInvoiceNumber(dsp.invoiceNumber || '');
+      setIsPartialDelivery(dsp.dispatchStatus === 'arrived_at_gate');
+    }
+  }
+
   async function handleLogArrival(event) {
     event.preventDefault();
     setModalError('');
-    if (!gateEntryNumber.trim() || !selectedDispatch) {
+    if (!gateEntryNumber.trim() || !selectedDispatchId) {
       setModalError('Gate entry number and dispatch selection are required.');
+      return;
+    }
+    if (!vehicleNumber.trim()) {
+      setModalError('Vehicle registration number is required.');
       return;
     }
 
@@ -125,9 +174,18 @@ export function GateArrivalsPage() {
     try {
       const created = await gateArrivalService.createArrival({
         gateEntryNumber: gateEntryNumber.trim().toUpperCase(),
-        dispatch: selectedDispatch,
+        dispatch: selectedDispatchId,
+        vehicleNumber: vehicleNumber.trim().toUpperCase(),
+        driverName: driverName.trim(),
+        driverPhone: driverPhone.trim(),
         dockAssigned: dockAssigned.trim(),
-        remarks: remarks.trim(),
+        vehicleCondition: vehicleCondition.trim() || 'good',
+        securityRemarks: securityRemarks.trim(),
+        isPartialDelivery,
+        documentReferences: {
+          invoiceNumber: invoiceNumber.trim(),
+          challanNumber: challanNumber.trim(),
+        },
       });
       setLogOpen(false);
       navigate(`/gate-arrivals/${created.id}`);
@@ -138,10 +196,23 @@ export function GateArrivalsPage() {
     }
   }
 
+  const pageCounts = {
+    pending: arrivals.filter((a) => a.verificationStatus === 'pending').length,
+    verified: arrivals.filter((a) => a.verificationStatus === 'verified').length,
+    sent: arrivals.filter(
+      (a) => a.arrivalStatus === 'sent_to_warehouse' || a.status === 'forwarded_to_warehouse'
+    ).length,
+    rejected: arrivals.filter(
+      (a) => a.verificationStatus === 'rejected' || a.arrivalStatus === 'rejected_at_gate'
+    ).length,
+  };
+
+  const hasActiveFilters = Boolean(arrivalStatusFilter || verificationFilter || fromDate || toDate);
+
   return (
     <PageContainer
       title="Gate Arrivals"
-      description="Log arriving vehicles, verify documents and physical condition, and forward verified loads to the warehouse."
+      description="Register incoming vehicles against supplier dispatches, verify paperwork, and forward verified loads to the warehouse."
       actions={
         canManage && (
           <Button leftIcon={Plus} onClick={openLogModal}>
@@ -157,31 +228,85 @@ export function GateArrivalsPage() {
         </p>
       </div>
 
+      {/* Real-count Gate Arrival Dashboard Strip (current page results) */}
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[
+          { label: 'Matching Arrivals', value: pagination.total, tone: 'text-ink-primary' },
+          { label: 'Pending Check (Page)', value: pageCounts.pending, tone: 'text-amber-700' },
+          { label: 'Verified (Page)', value: pageCounts.verified, tone: 'text-emerald-700' },
+          { label: 'Sent to Warehouse (Page)', value: pageCounts.sent, tone: 'text-brand-700' },
+        ].map((stat) => (
+          <div
+            key={stat.label}
+            className="rounded-panel border border-surface-border bg-white px-4 py-3 shadow-panel"
+          >
+            <p className="text-[11px] font-medium text-ink-muted">{stat.label}</p>
+            <p className={`mt-1 text-xl font-semibold tabular-nums ${stat.tone}`}>{stat.value}</p>
+          </div>
+        ))}
+      </div>
+
       <Card className="overflow-hidden">
         <div className="border-b border-surface-border bg-slate-50/50 px-4 py-3 sm:px-5">
           <SearchFilterBar
             searchValue={searchInput}
             onSearchChange={setSearchInput}
             searchPlaceholder="Search entry #, dispatch #, PO #, or vehicle..."
-            hasActiveFilters={Boolean(verificationFilter)}
+            hasActiveFilters={hasActiveFilters}
             onReset={() => {
               setSearchInput('');
               setSearch('');
+              setArrivalStatusFilter('');
               setVerificationFilter('');
+              setFromDate('');
+              setToDate('');
               setPage(1);
             }}
             filters={
-              <Select
-                aria-label="Filter by verification status"
-                placeholder="All Verifications"
-                value={verificationFilter}
-                onChange={(e) => {
-                  setVerificationFilter(e.target.value);
-                  setPage(1);
-                }}
-                options={VERIFICATION_FILTER_OPTIONS}
-                containerClassName="w-44"
-              />
+              <>
+                <Select
+                  aria-label="Filter by arrival status"
+                  placeholder="All Arrival Statuses"
+                  value={arrivalStatusFilter}
+                  onChange={(e) => {
+                    setArrivalStatusFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  options={ARRIVAL_STATUS_FILTER_OPTIONS}
+                  containerClassName="w-44"
+                />
+                <Select
+                  aria-label="Filter by verification status"
+                  placeholder="All Verifications"
+                  value={verificationFilter}
+                  onChange={(e) => {
+                    setVerificationFilter(e.target.value);
+                    setPage(1);
+                  }}
+                  options={VERIFICATION_FILTER_OPTIONS}
+                  containerClassName="w-44"
+                />
+                <Input
+                  type="date"
+                  aria-label="From date"
+                  value={fromDate}
+                  onChange={(e) => {
+                    setFromDate(e.target.value);
+                    setPage(1);
+                  }}
+                  containerClassName="w-36"
+                />
+                <Input
+                  type="date"
+                  aria-label="To date"
+                  value={toDate}
+                  onChange={(e) => {
+                    setToDate(e.target.value);
+                    setPage(1);
+                  }}
+                  containerClassName="w-36"
+                />
+              </>
             }
           />
         </div>
@@ -198,7 +323,7 @@ export function GateArrivalsPage() {
           <div className="p-6">
             <EmptyState
               icon={ShieldCheck}
-              title="No gate arrivals logged yet"
+              title={search || hasActiveFilters ? 'No matching gate arrivals' : 'No gate arrivals logged yet'}
               description="Log an arriving vehicle against an expected dispatch to start gate verification."
               className="border-0 py-10"
             />
@@ -213,6 +338,7 @@ export function GateArrivalsPage() {
                     <TableHeaderCell>Vehicle</TableHeaderCell>
                     <TableHeaderCell>Dispatch / PO</TableHeaderCell>
                     <TableHeaderCell>Supplier</TableHeaderCell>
+                    <TableHeaderCell>Arrival</TableHeaderCell>
                     <TableHeaderCell>Verification</TableHeaderCell>
                     <TableHeaderCell>Gate Status</TableHeaderCell>
                     <TableHeaderCell align="right">Action</TableHeaderCell>
@@ -237,14 +363,17 @@ export function GateArrivalsPage() {
                         <p className="text-ink-muted">{entry.poNumberSnapshot}</p>
                       </TableCell>
                       <TableCell>{entry.supplierNameSnapshot}</TableCell>
+                      <TableCell className="text-xs whitespace-nowrap">
+                        {formatDate(entry.arrivalDateTime || entry.arrivalTime)}
+                      </TableCell>
                       <TableCell>
                         <StatusBadge status={entry.verificationStatus?.toUpperCase()} />
                       </TableCell>
                       <TableCell>
-                        <StatusBadge status={entry.status?.toUpperCase()} />
+                        <StatusBadge status={(entry.arrivalStatus || entry.status)?.toUpperCase()} />
                       </TableCell>
                       <TableCell align="right">
-                        <Tooltip content="Verify / inspect arrival">
+                        <Tooltip content="View / verify arrival">
                           <Link to={`/gate-arrivals/${entry.id}`}>
                             <Button
                               variant="ghost"
@@ -276,15 +405,16 @@ export function GateArrivalsPage() {
       <Modal
         open={logOpen}
         onClose={submitting ? undefined : () => setLogOpen(false)}
-        title="Log Vehicle Gate Arrival"
-        description="Link the incoming vehicle to its expected supplier dispatch record."
+        size="lg"
+        title="Register Vehicle Gate Arrival"
+        description="Look up an expected supplier dispatch and capture actual arrival details."
         footer={
           <>
             <Button variant="secondary" onClick={() => setLogOpen(false)} disabled={submitting}>
               Cancel
             </Button>
             <Button type="submit" form="log-arrival-form" loading={submitting}>
-              Log Arrival
+              Register Arrival
             </Button>
           </>
         }
@@ -299,35 +429,108 @@ export function GateArrivalsPage() {
               <span>{modalError}</span>
             </div>
           )}
-          <Input
-            label="Gate Entry Number"
-            placeholder="e.g. GE-2026-0001"
-            value={gateEntryNumber}
-            onChange={(e) => setGateEntryNumber(e.target.value.toUpperCase())}
-            required
-          />
-          <Select
-            label="Supplier Dispatch"
-            placeholder="Select expected dispatch"
-            value={selectedDispatch}
-            onChange={(e) => setSelectedDispatch(e.target.value)}
-            options={expectedDispatches.map((d) => ({
-              value: d.id,
-              label: `${d.dispatchNumber} – ${d.vehicleNumber} (${d.supplierNameSnapshot})`,
-            }))}
-            required
-          />
-          <Input
-            label="Assigned Dock (Optional)"
-            placeholder="e.g. Dock 2"
-            value={dockAssigned}
-            onChange={(e) => setDockAssigned(e.target.value)}
-          />
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Input
+              label="Gate Entry Number"
+              placeholder="e.g. GE-2026-0001"
+              value={gateEntryNumber}
+              onChange={(e) => setGateEntryNumber(e.target.value.toUpperCase())}
+              required
+            />
+            <Select
+              label="Supplier Dispatch"
+              placeholder="Select expected dispatch"
+              value={selectedDispatchId}
+              onChange={(e) => handleSelectDispatch(e.target.value)}
+              options={expectedDispatches.map((d) => ({
+                value: d.id,
+                label: `${d.dispatchNumber} – ${d.vehicleNumber} (${d.supplierNameSnapshot})`,
+              }))}
+              required
+            />
+          </div>
+
+          {selectedDispatch && (
+            <div className="rounded-control border border-surface-border bg-slate-50 p-3 text-xs text-ink-secondary grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <div>
+                <p className="text-ink-muted">PO #</p>
+                <p className="font-mono font-semibold text-ink-primary">{selectedDispatch.poNumberSnapshot}</p>
+              </div>
+              <div>
+                <p className="text-ink-muted">Supplier</p>
+                <p className="font-medium text-ink-primary">{selectedDispatch.supplierNameSnapshot}</p>
+              </div>
+              <div>
+                <p className="text-ink-muted">Expected Vehicle</p>
+                <p className="font-mono text-ink-primary">{selectedDispatch.vehicleNumber}</p>
+              </div>
+              <div>
+                <p className="text-ink-muted">Expected Packages</p>
+                <p className="font-medium text-ink-primary tabular-nums">{selectedDispatch.totalPackages ?? 0}</p>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+            <Input
+              label="Actual Vehicle Number"
+              value={vehicleNumber}
+              onChange={(e) => setVehicleNumber(e.target.value.toUpperCase())}
+              required
+            />
+            <Input
+              label="Driver Name"
+              value={driverName}
+              onChange={(e) => setDriverName(e.target.value)}
+            />
+            <Input
+              label="Driver Phone"
+              value={driverPhone}
+              onChange={(e) => setDriverPhone(e.target.value)}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
+            <Input
+              label="Invoice Ref"
+              value={invoiceNumber}
+              onChange={(e) => setInvoiceNumber(e.target.value)}
+            />
+            <Input
+              label="Challan Ref"
+              value={challanNumber}
+              onChange={(e) => setChallanNumber(e.target.value)}
+            />
+            <Input
+              label="Assigned Dock"
+              placeholder="e.g. Dock 2"
+              value={dockAssigned}
+              onChange={(e) => setDockAssigned(e.target.value)}
+            />
+            <Input
+              label="Vehicle Condition"
+              value={vehicleCondition}
+              onChange={(e) => setVehicleCondition(e.target.value)}
+            />
+          </div>
+
+          <label className="flex items-center gap-2 text-xs text-ink-secondary">
+            <input
+              type="checkbox"
+              checked={isPartialDelivery}
+              onChange={(e) => setIsPartialDelivery(e.target.checked)}
+              className="rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+            />
+            <span>Mark as partial delivery (allows multiple arrivals for the same dispatch)</span>
+          </label>
+
           <Textarea
-            label="Arrival Remarks"
+            label="Security Remarks"
             rows={2}
-            value={remarks}
-            onChange={(e) => setRemarks(e.target.value)}
+            placeholder="Seal status, entry checks, or gate observations..."
+            value={securityRemarks}
+            onChange={(e) => setSecurityRemarks(e.target.value)}
           />
         </form>
       </Modal>

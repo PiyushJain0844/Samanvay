@@ -314,7 +314,7 @@ export function GateArrivalDetailPage() {
             <CardTitle>Arrival &amp; Reference Summary</CardTitle>
             <StatusBadge status={arrival.status?.toUpperCase()} />
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
               {[
                 ['Vehicle Number', arrival.vehicleNumber],
@@ -332,6 +332,45 @@ export function GateArrivalDetailPage() {
                 </div>
               ))}
             </dl>
+
+            {arrival.expectedDispatch && (
+              <div className="rounded-control border border-surface-border bg-slate-50 p-3.5">
+                <p className="text-xs font-semibold text-ink-primary mb-2">
+                  Expected Dispatch vs. Actual Arrival
+                </p>
+                <div className="grid grid-cols-1 gap-2 text-xs sm:grid-cols-3">
+                  <div>
+                    <span className="text-ink-muted">Vehicle: </span>
+                    <span className="font-mono font-medium">
+                      {arrival.expectedDispatch.vehicleNumber}
+                    </span>{' '}
+                    →{' '}
+                    <span
+                      className={`font-mono font-semibold ${
+                        arrival.expectedDispatch.vehicleNumber === arrival.vehicleNumber
+                          ? 'text-emerald-700'
+                          : 'text-rose-700'
+                      }`}
+                    >
+                      {arrival.vehicleNumber}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-ink-muted">Driver: </span>
+                    <span className="font-medium">
+                      {arrival.expectedDispatch.driverName || '—'}
+                    </span>{' '}
+                    → <span className="font-medium">{arrival.driverName || '—'}</span>
+                  </div>
+                  <div>
+                    <span className="text-ink-muted">Expected Invoice: </span>
+                    <span className="font-mono font-medium">
+                      {arrival.expectedDispatch.invoiceNumber || '—'}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
           </CardContent>
         </Card>
 

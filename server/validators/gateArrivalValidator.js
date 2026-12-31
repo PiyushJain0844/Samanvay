@@ -1,5 +1,9 @@
 import { z } from 'zod';
-import { GATE_ARRIVAL_STATUSES, GATE_VERIFICATION_STATUSES } from '../models/GateArrival.js';
+import {
+  GATE_ARRIVAL_STATUSES,
+  GATE_VERIFICATION_STATUSES,
+  ARRIVAL_WORKFLOW_STATUSES,
+} from '../models/GateArrival.js';
 import {
   GATE_DISCREPANCY_TYPES,
   GATE_DISCREPANCY_SEVERITIES,
@@ -29,6 +33,15 @@ const documentsSchema = z
   })
   .strict();
 
+const documentReferencesSchema = z
+  .object({
+    invoiceNumber: z.string().trim().max(60).optional(),
+    challanNumber: z.string().trim().max(60).optional(),
+    eWayBillNumber: z.string().trim().max(60).optional(),
+    lrNumber: z.string().trim().max(60).optional(),
+  })
+  .strict();
+
 export const createGateArrivalSchema = z
   .object({
     gateEntryNumber: z
@@ -37,13 +50,44 @@ export const createGateArrivalSchema = z
       .toUpperCase()
       .regex(ENTRY_NUMBER_REGEX, 'Gate entry number must be 3-40 valid characters.'),
     dispatch: z.string().regex(OBJECT_ID_REGEX, 'Invalid dispatch ID.'),
+    supplier: z.string().regex(OBJECT_ID_REGEX, 'Invalid supplier ID.').optional(),
+    vehicleNumber: z.string().trim().toUpperCase().min(2).max(30).optional(),
+    driverName: z.string().trim().max(100).optional(),
+    driverPhone: z.string().trim().max(25).optional(),
+    arrivalDateTime: z
+      .string()
+      .refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid arrival date/time.')
+      .transform((v) => new Date(v))
+      .optional(),
+    dockAssigned: z.string().trim().max(40).optional(),
+    securityRemarks: z.string().trim().max(1000).optional(),
+    vehicleCondition: z.string().trim().max(300).optional(),
+    documentReferences: documentReferencesSchema.optional(),
+    isPartialDelivery: z.boolean().optional(),
+    remarks: z.string().trim().max(1000).optional(),
+  })
+  .strict();
+
+/**
+ * Intentionally DISALLOWS status, arrivalStatus, verificationStatus, or
+ * warehouse-verified fields so gate staff cannot bypass verification or
+ * mark arrivals as warehouse-verified from the gate module.
+ */
+export const updateGateArrivalSchema = z
+  .object({
     vehicleNumber: z.string().trim().toUpperCase().min(2).max(30).optional(),
     driverName: z.string().trim().max(100).optional(),
     driverPhone: z.string().trim().max(25).optional(),
     dockAssigned: z.string().trim().max(40).optional(),
+    securityRemarks: z.string().trim().max(1000).optional(),
+    vehicleCondition: z.string().trim().max(300).optional(),
+    documentReferences: documentReferencesSchema.optional(),
     remarks: z.string().trim().max(1000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => Object.keys(data).length > 0, {
+    message: 'At least one editable field must be provided.',
+  });
 
 function validateVerificationRules(data, ctx) {
   if (
@@ -129,5 +173,14 @@ export const listGateArrivalsQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
   search: z.string().trim().max(120).optional(),
   status: z.enum(GATE_ARRIVAL_STATUSES).optional(),
+  arrivalStatus: z.enum(ARRIVAL_WORKFLOW_STATUSES).optional(),
   verificationStatus: z.enum(GATE_VERIFICATION_STATUSES).optional(),
+  fromDate: z
+    .string()
+    .refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid fromDate.')
+    .optional(),
+  toDate: z
+    .string()
+    .refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid toDate.')
+    .optional(),
 });

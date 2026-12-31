@@ -31,6 +31,10 @@ const STATUS_MAP = {
   DELAYED: { label: 'Delayed', variant: 'danger' },
   DISCREPANCY_FOUND: { label: 'Discrepancy Found', variant: 'danger' },
   FORWARDED_TO_WAREHOUSE: { label: 'Forwarded to Warehouse', variant: 'success' },
+  SENT_TO_WAREHOUSE: { label: 'Sent to Warehouse', variant: 'success' },
+  VERIFICATION_PENDING: { label: 'Verification Pending', variant: 'warning' },
+  VERIFICATION_COMPLETED: { label: 'Verification Completed', variant: 'success' },
+  REJECTED_AT_GATE: { label: 'Rejected at Gate', variant: 'danger' },
   ARRIVED_AT_GATE: { label: 'Arrived at Gate', variant: 'info' },
   ARRIVED: { label: 'Arrived', variant: 'info' },
 

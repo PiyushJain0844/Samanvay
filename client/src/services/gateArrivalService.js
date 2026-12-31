@@ -27,6 +27,16 @@ export const gateArrivalService = {
     return response.data?.data?.gateArrival || null;
   },
 
+  async updateArrival(id, payload) {
+    const response = await apiClient.patch(`/gate-arrivals/${id}`, payload);
+    return response.data?.data?.gateArrival || null;
+  },
+
+  async getHistory(id) {
+    const response = await apiClient.get(`/gate-arrivals/${id}/history`);
+    return response.data?.data || { history: [] };
+  },
+
   async getVerification(id) {
     const response = await apiClient.get(`/gate-arrivals/${id}/verification`);
     return response.data?.data || { gateArrival: null, verification: null };

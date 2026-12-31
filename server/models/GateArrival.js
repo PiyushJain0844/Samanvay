@@ -3,10 +3,14 @@ import { COLLECTION_NAMES, baseSchemaOptions } from '../utils/dbHelpers.js';
 
 export const GATE_ARRIVAL_STATUSES = Object.freeze([
   'arrived',
+  'verification_pending',
+  'verification_completed',
   'verified',
   'discrepancy_found',
+  'sent_to_warehouse',
   'forwarded_to_warehouse',
   'rejected',
+  'rejected_at_gate',
   'completed',
 ]);
 
@@ -17,9 +21,32 @@ export const GATE_VERIFICATION_STATUSES = Object.freeze([
   'rejected',
 ]);
 
+export const ARRIVAL_WORKFLOW_STATUSES = Object.freeze([
+  'arrived',
+  'verification_pending',
+  'verification_completed',
+  'sent_to_warehouse',
+  'rejected_at_gate',
+]);
+
+const arrivalHistorySchema = new mongoose.Schema(
+  {
+    action: { type: String, required: true, trim: true },
+    previousStatus: { type: String, default: null },
+    newStatus: { type: String, required: true },
+    performedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    actorName: { type: String, trim: true, default: '' },
+    actorRole: { type: String, trim: true, default: '' },
+    reason: { type: String, trim: true, maxlength: 500, default: '' },
+    timestamp: { type: Date, required: true, default: Date.now },
+  },
+  { _id: false }
+);
+
 /**
  * GateArrival model.
- * IMPORTANT (BR-03): Gate arrival and verification NEVER increase inventory.
+ * IMPORTANT (BR-03): Gate arrival and verification NEVER increase inventory
+ * and cannot mark material as warehouse-verified.
  */
 const gateArrivalSchema = new mongoose.Schema(
   {
@@ -33,7 +60,7 @@ const gateArrivalSchema = new mongoose.Schema(
     dispatch: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'SupplierDispatch',
-      default: null,
+      required: [true, 'Supplier dispatch reference is required.'],
     },
     dispatchNumberSnapshot: {
       type: String,
@@ -79,7 +106,29 @@ const gateArrivalSchema = new mongoose.Schema(
     driverPhone: { type: String, trim: true, maxlength: 25, default: '' },
     expectedPackages: { type: Number, min: 0, default: 0 },
     arrivalTime: { type: Date, required: true, default: Date.now },
+    arrivalDateTime: { type: Date, required: true, default: Date.now },
+    gateStaff: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      default: null,
+    },
     dockAssigned: { type: String, trim: true, maxlength: 40, default: '' },
+    securityRemarks: { type: String, trim: true, maxlength: 1000, default: '' },
+    vehicleCondition: { type: String, trim: true, maxlength: 300, default: 'good' },
+    documentReferences: {
+      invoiceNumber: { type: String, trim: true, maxlength: 60, default: '' },
+      challanNumber: { type: String, trim: true, maxlength: 60, default: '' },
+      eWayBillNumber: { type: String, trim: true, maxlength: 60, default: '' },
+      lrNumber: { type: String, trim: true, maxlength: 60, default: '' },
+    },
+    isPartialDelivery: { type: Boolean, default: false },
+    arrivalStatus: {
+      type: String,
+      required: true,
+      lowercase: true,
+      enum: ARRIVAL_WORKFLOW_STATUSES,
+      default: 'arrived',
+    },
     status: {
       type: String,
       required: true,
@@ -104,6 +153,7 @@ const gateArrivalSchema = new mongoose.Schema(
     remarks: { type: String, trim: true, maxlength: 1000, default: '' },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
     updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+    history: { type: [arrivalHistorySchema], default: [] },
   },
   {
     ...baseSchemaOptions,
@@ -113,9 +163,11 @@ const gateArrivalSchema = new mongoose.Schema(
 
 gateArrivalSchema.index({ gateEntryNumber: 1 }, { unique: true, name: 'uniq_gate_entry_number' });
 gateArrivalSchema.index({ status: 1, arrivalTime: -1 }, { name: 'idx_gate_status_arrival' });
+gateArrivalSchema.index({ arrivalStatus: 1, arrivalDateTime: -1 }, { name: 'idx_gate_arrival_status_dt' });
 gateArrivalSchema.index({ verificationStatus: 1 }, { name: 'idx_gate_verification_status' });
 gateArrivalSchema.index({ dispatch: 1 }, { name: 'idx_gate_dispatch' });
 gateArrivalSchema.index({ purchaseOrder: 1 }, { name: 'idx_gate_po' });
+gateArrivalSchema.index({ vehicleNumber: 1, arrivalDateTime: -1 }, { name: 'idx_gate_vehicle_dt' });
 
 export const GateArrival =
   mongoose.models.GateArrival || mongoose.model('GateArrival', gateArrivalSchema);
