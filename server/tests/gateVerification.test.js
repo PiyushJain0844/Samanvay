@@ -69,6 +69,7 @@ function makeVerificationDoc(arrivalId, overrides = {}) {
     dispatchRefVerified: true,
     purchaseOrderRefVerified: true,
     driverDetailsVerified: true,
+    arrivalDateTimeVerified: true,
     documentsVerified: {
       invoiceAvailable: true,
       challanAvailable: true,
@@ -294,5 +295,141 @@ describe('Gate Verification APIs', () => {
     expect(okRes.body.data.gateArrival.status).toBe('forwarded_to_warehouse');
     expect(verifDoc.history.length).toBe(1);
     expect(verifDoc.history[0].action).toBe('FORWARDED_TO_WAREHOUSE');
+
+    // Repeated forward is blocked (409)
+    vi.spyOn(GateArrival, 'findById').mockResolvedValueOnce(forwardedArrival);
+    const repeatRes = await request(app)
+      .post(`/api/gate-arrivals/${verifiedArrival._id}/forward-to-warehouse`)
+      .set('Cookie', cookie)
+      .send({});
+    expect(repeatRes.status).toBe(409);
+    expect(repeatRes.body.code).toBe('ALREADY_FORWARDED');
+  });
+
+  it('rejects invalid verification data (negative packages, short remarks, invalid ID) and unverified arrivalDateTime (422)', async () => {
+    const gate = makeAuthUser(USER_ROLES.GATE_STAFF);
+    const cookie = `${AUTH_COOKIE_NAME}=${signAuthToken(gate)}`;
+    vi.spyOn(User, 'findById').mockResolvedValue(gate);
+
+    const arrival = makeArrivalDoc();
+    const badId = await request(app)
+      .post('/api/gate-arrivals/not-an-id/verify')
+      .set('Cookie', cookie)
+      .send({
+        vehicleNumberVerified: true,
+        supplierVerified: true,
+        documentsVerified: { invoiceAvailable: true, challanAvailable: true },
+        packageCount: 5,
+        verificationStatus: 'verified',
+      });
+    expect(badId.status).toBe(400);
+
+    const negPkg = await request(app)
+      .post(`/api/gate-arrivals/${arrival._id}/verify`)
+      .set('Cookie', cookie)
+      .send({
+        vehicleNumberVerified: true,
+        supplierVerified: true,
+        documentsVerified: { invoiceAvailable: true, challanAvailable: true },
+        packageCount: -1,
+        verificationStatus: 'verified',
+      });
+    expect(negPkg.status).toBe(400);
+
+    const shortDiscrepancy = await request(app)
+      .post(`/api/gate-arrivals/${arrival._id}/verify`)
+      .set('Cookie', cookie)
+      .send({
+        vehicleNumberVerified: true,
+        supplierVerified: true,
+        documentsVerified: { invoiceAvailable: true, challanAvailable: true },
+        packageCount: 10,
+        discrepancies: [{ type: 'physical_damage', description: 'bad', severity: 'high' }],
+        verificationStatus: 'discrepancy_found',
+      });
+    expect(shortDiscrepancy.status).toBe(400);
+
+    vi.spyOn(GateArrival, 'findById').mockResolvedValueOnce(arrival);
+    const unverifiedTime = await request(app)
+      .post(`/api/gate-arrivals/${arrival._id}/verify`)
+      .set('Cookie', cookie)
+      .send({
+        vehicleNumberVerified: true,
+        supplierVerified: true,
+        arrivalDateTimeVerified: false,
+        documentsVerified: {
+          invoiceAvailable: true,
+          challanAvailable: true,
+          eWayBillApplicable: false,
+          eWayBillAvailable: false,
+        },
+        packageCount: 10,
+        verificationStatus: 'verified',
+      });
+    expect(unverifiedTime.status).toBe(422);
+    expect(unverifiedTime.body.code).toBe('VERIFICATION_INCOMPLETE');
+  });
+
+  it('updates verification preserving history, auto-records newly missing docs, blocks revert to pending (400), and locks after forward (422)', async () => {
+    const gate = makeAuthUser(USER_ROLES.GATE_STAFF);
+    const cookie = `${AUTH_COOKIE_NAME}=${signAuthToken(gate)}`;
+    vi.spyOn(User, 'findById').mockResolvedValue(gate);
+
+    const arrival = makeArrivalDoc({ status: 'discrepancy_found', verificationStatus: 'discrepancy_found' });
+    const verifDoc = makeVerificationDoc(arrival._id, {
+      verificationStatus: 'discrepancy_found',
+      history: [
+        {
+          action: 'GATE_DISCREPANCY_FOUND',
+          previousStatus: 'pending',
+          newStatus: 'discrepancy_found',
+          performedBy: gate._id,
+          timestamp: new Date('2026-03-08T08:10:00.000Z'),
+        },
+      ],
+    });
+
+    // Cannot revert verificationStatus back to pending
+    const revertRes = await request(app)
+      .patch(`/api/gate-arrivals/${arrival._id}/verification`)
+      .set('Cookie', cookie)
+      .send({ verificationStatus: 'pending' });
+    expect(revertRes.status).toBe(400);
+
+    // Updating documentsVerified to missing challan auto-records discrepancy and preserves history
+    vi.spyOn(GateArrival, 'findById').mockResolvedValueOnce(arrival);
+    vi.spyOn(GateVerification, 'findOne').mockResolvedValueOnce(verifDoc);
+    const patchRes = await request(app)
+      .patch(`/api/gate-arrivals/${arrival._id}/verification`)
+      .set('Cookie', cookie)
+      .send({
+        documentsVerified: {
+          invoiceAvailable: true,
+          challanAvailable: false,
+          eWayBillApplicable: false,
+          eWayBillAvailable: false,
+        },
+        verificationStatus: 'discrepancy_found',
+        comment: 'Challan found missing on re-check',
+      });
+    expect(patchRes.status).toBe(200);
+    expect(verifDoc.discrepancies.some((d) => d.type === 'missing_document')).toBe(true);
+    expect(verifDoc.history).toHaveLength(2);
+    expect(verifDoc.history[0].action).toBe('GATE_DISCREPANCY_FOUND');
+    expect(verifDoc.history[1].action).toBe('GATE_VERIFICATION_UPDATED');
+
+    // Locked after forwarding to warehouse
+    const forwarded = makeArrivalDoc({
+      status: 'forwarded_to_warehouse',
+      arrivalStatus: 'sent_to_warehouse',
+      verificationStatus: 'verified',
+    });
+    vi.spyOn(GateArrival, 'findById').mockResolvedValueOnce(forwarded);
+    const lockedRes = await request(app)
+      .patch(`/api/gate-arrivals/${forwarded._id}/verification`)
+      .set('Cookie', cookie)
+      .send({ conditionRemarks: 'Attempt edit after forward' });
+    expect(lockedRes.status).toBe(422);
+    expect(lockedRes.body.code).toBe('GATE_ARRIVAL_LOCKED');
   });
 });

@@ -95,6 +95,7 @@ describe('Gate Verification UI', () => {
           dispatchRefVerified: true,
           purchaseOrderRefVerified: true,
           driverDetailsVerified: true,
+          arrivalDateTimeVerified: true,
           documentsVerified: {
             invoiceAvailable: true,
             challanAvailable: true,
@@ -136,6 +137,7 @@ describe('Gate Verification UI', () => {
 
     fireEvent.click(screen.getByLabelText('Vehicle registration number verified'));
     fireEvent.click(screen.getByLabelText('Supplier identity verified'));
+    expect(screen.getByLabelText('Arrival date & time verified')).toBeChecked();
     fireEvent.click(screen.getByLabelText('Supplier invoice available'));
     fireEvent.click(screen.getByLabelText('Delivery challan available'));
     fireEvent.click(screen.getByRole('button', { name: 'Submit Verification' }));
@@ -146,6 +148,7 @@ describe('Gate Verification UI', () => {
         expect.objectContaining({
           vehicleNumberVerified: true,
           supplierVerified: true,
+          arrivalDateTimeVerified: true,
           verificationStatus: 'verified',
         })
       );
@@ -180,5 +183,49 @@ describe('Gate Verification UI', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Submit Verification' }));
     expect(screen.getByRole('alert')).toHaveTextContent(/Rejection reason is required/i);
+  });
+
+  it('allows adding and submitting a discrepancy remark', async () => {
+    gateArrivalService.getVerification
+      .mockResolvedValueOnce({ gateArrival: SAMPLE_ARRIVAL, verification: null })
+      .mockResolvedValueOnce({
+        gateArrival: {
+          ...SAMPLE_ARRIVAL,
+          status: 'discrepancy_found',
+          verificationStatus: 'discrepancy_found',
+        },
+        verification: null,
+      });
+    gateArrivalService.submitVerification.mockResolvedValueOnce({});
+
+    renderAt('/gate-arrivals/ga-1');
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Add Discrepancy' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByLabelText(/Verification Status/), {
+      target: { value: 'discrepancy_found' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Add Discrepancy' }));
+    fireEvent.change(screen.getByLabelText('Discrepancy remarks 1'), {
+      target: { value: 'Outer carton seal broken on rear doors' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit Verification' }));
+
+    await waitFor(() => {
+      expect(gateArrivalService.submitVerification).toHaveBeenCalledWith(
+        'ga-1',
+        expect.objectContaining({
+          verificationStatus: 'discrepancy_found',
+          discrepancies: [
+            expect.objectContaining({
+              type: 'physical_damage',
+              severity: 'medium',
+              description: 'Outer carton seal broken on rear doors',
+            }),
+          ],
+        })
+      );
+    });
   });
 });

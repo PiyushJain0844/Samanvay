@@ -96,6 +96,7 @@ export function serializeVerification(verif) {
     dispatchRefVerified: Boolean(src.dispatchRefVerified),
     purchaseOrderRefVerified: Boolean(src.purchaseOrderRefVerified),
     driverDetailsVerified: Boolean(src.driverDetailsVerified),
+    arrivalDateTimeVerified: Boolean(src.arrivalDateTimeVerified),
     documentsVerified: {
       invoiceAvailable: Boolean(src.documentsVerified?.invoiceAvailable),
       challanAvailable: Boolean(src.documentsVerified?.challanAvailable),
@@ -153,6 +154,10 @@ function assertCompleteForVerifiedStatus(payload) {
   const missing = [];
   if (!payload.vehicleNumberVerified) missing.push('Vehicle registration verification');
   if (!payload.supplierVerified) missing.push('Supplier identity verification');
+  if (payload.dispatchRefVerified === false) missing.push('Dispatch reference verification');
+  if (payload.purchaseOrderRefVerified === false) missing.push('Purchase order reference verification');
+  if (payload.driverDetailsVerified === false) missing.push('Driver details verification');
+  if (payload.arrivalDateTimeVerified === false) missing.push('Arrival date and time verification');
   if (!payload.documentsVerified?.invoiceAvailable) missing.push('Supplier invoice');
   if (!payload.documentsVerified?.challanAvailable) missing.push('Delivery challan');
   if (
@@ -165,7 +170,7 @@ function assertCompleteForVerifiedStatus(payload) {
   if (missing.length > 0) {
     throw AppError.unprocessable(
       `Cannot mark gate arrival as verified. Missing required items: ${missing.join(', ')}.`,
-      missing.map((item) => ({ field: 'documentsVerified', message: `${item} is required.` })),
+      missing.map((item) => ({ field: 'verification', message: `${item} is required.` })),
       'VERIFICATION_INCOMPLETE'
     );
   }
@@ -462,6 +467,7 @@ export async function verifyGateArrival(arrivalId, payload, actor) {
     dispatchRefVerified: payload.dispatchRefVerified ?? true,
     purchaseOrderRefVerified: payload.purchaseOrderRefVerified ?? true,
     driverDetailsVerified: payload.driverDetailsVerified ?? true,
+    arrivalDateTimeVerified: payload.arrivalDateTimeVerified ?? true,
     documentsVerified: payload.documentsVerified,
     packageCount: payload.packageCount,
     conditionRemarks: payload.conditionRemarks ?? '',
@@ -533,12 +539,20 @@ export async function updateGateVerification(arrivalId, payload, actor) {
   const nextDocs = payload.documentsVerified ?? verification.documentsVerified;
   const nextVehicleVerified = payload.vehicleNumberVerified ?? verification.vehicleNumberVerified;
   const nextSupplierVerified = payload.supplierVerified ?? verification.supplierVerified;
+  const nextDispatchRefVerified = payload.dispatchRefVerified ?? verification.dispatchRefVerified;
+  const nextPoRefVerified = payload.purchaseOrderRefVerified ?? verification.purchaseOrderRefVerified;
+  const nextDriverVerified = payload.driverDetailsVerified ?? verification.driverDetailsVerified;
+  const nextArrivalDtVerified = payload.arrivalDateTimeVerified ?? verification.arrivalDateTimeVerified;
   const nextStatus = payload.verificationStatus ?? verification.verificationStatus;
 
   if (nextStatus === 'verified') {
     assertCompleteForVerifiedStatus({
       vehicleNumberVerified: nextVehicleVerified,
       supplierVerified: nextSupplierVerified,
+      dispatchRefVerified: nextDispatchRefVerified,
+      purchaseOrderRefVerified: nextPoRefVerified,
+      driverDetailsVerified: nextDriverVerified,
+      arrivalDateTimeVerified: nextArrivalDtVerified,
       documentsVerified: nextDocs,
     });
   }
@@ -546,14 +560,18 @@ export async function updateGateVerification(arrivalId, payload, actor) {
   const previousStatus = verification.verificationStatus;
   verification.vehicleNumberVerified = nextVehicleVerified;
   verification.supplierVerified = nextSupplierVerified;
-  if (payload.dispatchRefVerified !== undefined) verification.dispatchRefVerified = payload.dispatchRefVerified;
-  if (payload.purchaseOrderRefVerified !== undefined) verification.purchaseOrderRefVerified = payload.purchaseOrderRefVerified;
-  if (payload.driverDetailsVerified !== undefined) verification.driverDetailsVerified = payload.driverDetailsVerified;
+  verification.dispatchRefVerified = nextDispatchRefVerified;
+  verification.purchaseOrderRefVerified = nextPoRefVerified;
+  verification.driverDetailsVerified = nextDriverVerified;
+  verification.arrivalDateTimeVerified = nextArrivalDtVerified;
   verification.documentsVerified = nextDocs;
   if (payload.packageCount !== undefined) verification.packageCount = payload.packageCount;
   if (payload.conditionRemarks !== undefined) verification.conditionRemarks = payload.conditionRemarks;
-  if (payload.discrepancies !== undefined) {
-    verification.discrepancies = appendMissingDocumentDiscrepancies(payload.discrepancies, nextDocs);
+  if (payload.discrepancies !== undefined || payload.documentsVerified !== undefined) {
+    verification.discrepancies = appendMissingDocumentDiscrepancies(
+      payload.discrepancies ?? verification.discrepancies,
+      nextDocs
+    );
   }
   if (payload.rejectionReason !== undefined) verification.rejectionReason = payload.rejectionReason;
   verification.verificationStatus = nextStatus;

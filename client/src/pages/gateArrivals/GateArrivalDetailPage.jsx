@@ -104,6 +104,7 @@ export function GateArrivalDetailPage() {
   const [dispatchRefVerified, setDispatchRefVerified] = useState(true);
   const [purchaseOrderRefVerified, setPurchaseOrderRefVerified] = useState(true);
   const [driverDetailsVerified, setDriverDetailsVerified] = useState(true);
+  const [arrivalDateTimeVerified, setArrivalDateTimeVerified] = useState(true);
   const [invoiceAvailable, setInvoiceAvailable] = useState(false);
   const [challanAvailable, setChallanAvailable] = useState(false);
   const [eWayBillApplicable, setEWayBillApplicable] = useState(false);
@@ -129,6 +130,7 @@ export function GateArrivalDetailPage() {
         setDispatchRefVerified(v.dispatchRefVerified);
         setPurchaseOrderRefVerified(v.purchaseOrderRefVerified);
         setDriverDetailsVerified(v.driverDetailsVerified);
+        setArrivalDateTimeVerified(v.arrivalDateTimeVerified ?? true);
         setInvoiceAvailable(v.documentsVerified.invoiceAvailable);
         setChallanAvailable(v.documentsVerified.challanAvailable);
         setEWayBillApplicable(v.documentsVerified.eWayBillApplicable);
@@ -191,6 +193,7 @@ export function GateArrivalDetailPage() {
       dispatchRefVerified,
       purchaseOrderRefVerified,
       driverDetailsVerified,
+      arrivalDateTimeVerified,
       documentsVerified: {
         invoiceAvailable,
         challanAvailable,
@@ -258,7 +261,9 @@ export function GateArrivalDetailPage() {
     );
   }
 
-  const isLocked = ['forwarded_to_warehouse', 'completed'].includes(arrival.status);
+  const isLocked = ['forwarded_to_warehouse', 'sent_to_warehouse', 'completed'].includes(
+    arrival.status
+  );
   const formDisabled = !canVerify || isLocked;
 
   return (
@@ -410,6 +415,12 @@ export function GateArrivalDetailPage() {
                   label="Driver details verified"
                   checked={driverDetailsVerified}
                   onChange={setDriverDetailsVerified}
+                  disabled={formDisabled}
+                />
+                <CheckIndicator
+                  label="Arrival date & time verified"
+                  checked={arrivalDateTimeVerified}
+                  onChange={setArrivalDateTimeVerified}
                   disabled={formDisabled}
                 />
               </CardContent>

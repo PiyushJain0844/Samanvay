@@ -76,6 +76,7 @@ const gateVerificationSchema = new mongoose.Schema(
     dispatchRefVerified: { type: Boolean, default: true },
     purchaseOrderRefVerified: { type: Boolean, default: true },
     driverDetailsVerified: { type: Boolean, default: true },
+    arrivalDateTimeVerified: { type: Boolean, default: true },
     documentsVerified: {
       invoiceAvailable: { type: Boolean, required: true },
       challanAvailable: { type: Boolean, required: true },
