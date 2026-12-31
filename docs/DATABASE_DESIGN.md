@@ -1,0 +1,467 @@
+# Samanvay – Database Design (MongoDB / Mongoose)
+
+## 1. Design Principles
+
+- **MongoDB Document Strategy:** Embed line items directly inside bounded transactional documents (`purchaseOrders`, `dispatches`, `goodsReceipts`, `productionRequirements`) because they are always created, read, and updated together and stay well below the 16 MB BSON limit.
+- **Reference Independent Entities:** Keep high-growth, independently queried, or cross-referenced entities in separate collections (`suppliers`, `materials`, `inventoryBalances`, `stockTransactions`, `materialDiscrepancies`, `stockReservations`, `materialShortages`, `auditLogs`, `notifications`).
+- **Numeric Precision:** Use JavaScript safe numbers rounded consistently (e.g., max 4 decimal places for decimal UoMs like `KG`/`LTR`, integers for `PCS`/`BOX`) validated at service level. Avoid floating-point drift using helper `roundQty(value, decimals)` or MongoDB `Decimal128` for currency if accounting precision is later required.
+- **Immutability:** `stockTransactions` and `auditLogs` are strictly append-only (no `updatedAt`, no edit/delete endpoints).
+- **Soft Deactivation over Hard Delete:** Master records (`users`, `suppliers`, `materials`) use `status: 'INACTIVE'` instead of deletion to preserve historical referential traceability.
+- **Atomic Document Numbers:** Human-readable codes (`PO-2026-0001`, `GRN-2026-0001`, etc.) come from the `counters` collection via `findOneAndUpdate({ $inc: { seq: 1 } }, { upsert: true, new: true })`.
+
+---
+
+## 2. Entity Relationship Diagram
+
+```mermaid
+erDiagram
+    USERS ||--o{ REFRESH_TOKENS : "has"
+    USERS ||--o{ AUDIT_LOGS : "performs"
+    USERS ||--o{ NOTIFICATIONS : "receives"
+
+    SUPPLIERS ||--o{ PURCHASE_ORDERS : "receives"
+    MATERIALS ||--o{ INVENTORY_BALANCES : "tracked in"
+    MATERIALS ||--o{ STOCK_TRANSACTIONS : "ledger for"
+
+    PURCHASE_ORDERS ||--o{ DISPATCHES : "fulfilled by"
+    DISPATCHES ||--o| GATE_ARRIVALS : "checked in at"
+    PURCHASE_ORDERS ||--o{ GOODS_RECEIPTS : "received via"
+    GATE_ARRIVALS ||--o| GOODS_RECEIPTS : "unloaded as"
+
+    GOODS_RECEIPTS ||--o{ MATERIAL_DISCREPANCIES : "records"
+    GOODS_RECEIPTS ||--o{ STOCK_TRANSACTIONS : "posts"
+    STOCK_ADJUSTMENTS ||--o{ STOCK_TRANSACTIONS : "posts"
+
+    PRODUCTION_REQUIREMENTS ||--o{ STOCK_RESERVATIONS : "reserves"
+    INVENTORY_BALANCES ||--o{ STOCK_RESERVATIONS : "allocates"
+    PRODUCTION_REQUIREMENTS ||--o{ MATERIAL_SHORTAGES : "identifies"
+    PURCHASE_ORDERS ||--o{ MATERIAL_SHORTAGES : "mitigates"
+    INVENTORY_BALANCES ||--o{ STOCK_TRANSACTIONS : "summarizes"
+```
+
+---
+
+## 3. Core Inventory Quantity Model & Invariants
+
+Every `inventoryBalances` document maintains **distinct, non-overlapping buckets** per `(materialId, warehouseLocation)`:
+
+| Field | Meaning | Included in Production Readiness? |
+| --- | --- | --- |
+| `onHandQty` | Physically stored **accepted, usable** material inside the warehouse. | Indirectly (via `availableQty`) |
+| `reservedQty` | Subset of `onHandQty` locked for active `productionRequirements`. | **NO** for other requirements (**BR-09**) |
+| `availableQty` | **Freely available stock** = `onHandQty - reservedQty`. | **YES** (**BR-08**) |
+| `damagedQuarantineQty` | Damaged goods physically segregated pending RTV/scrap/disposition. | **NO** (**BR-05**) |
+| `rejectedQty` | Quality-rejected goods physically segregated pending RTV/disposal. | **NO** (**BR-05**) |
+
+### Mathematical Invariants (Must Always Hold)
+1. `onHandQty >= 0`
+2. `reservedQty >= 0`
+3. `availableQty >= 0`
+4. `availableQty === onHandQty - reservedQty`
+5. `damagedQuarantineQty >= 0`
+6. `rejectedQty >= 0`
+7. **Derived Incoming Pipeline (never stored in `inventoryBalances`):**
+   - `inTransitQty` = sum of dispatched lines where dispatch status is `SCHEDULED` or `IN_TRANSIT`.
+   - `atGateQty` = sum of dispatched lines where gate arrival is `ARRIVED` / `AWAITING_UNLOAD` / `SENT_TO_WAREHOUSE` (not yet GRN-posted).
+   - `pendingInspectionQty` = sum of GRN lines where status is `DRAFT` / `UNDER_INSPECTION` / `VERIFIED` (not yet `POSTED`).
+
+---
+
+## 4. Collection Specifications
+
+*All collections include `createdAt` and `updatedAt` via Mongoose `{ timestamps: true }` unless marked append-only (only `createdAt`).*
+
+### 4.1 `users`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `employeeCode` | String | Required, unique, uppercase |
+| `fullName` | String | Required, trimmed |
+| `email` | String | Required, unique, lowercase |
+| `passwordHash` | String | Required, `select: false` (bcrypt cost 12) |
+| `role` | String | Enum: `ADMIN`, `PURCHASE_MANAGER`, `GATE_STAFF`, `WAREHOUSE_STAFF`, `PRODUCTION_MANAGER`, `PLANT_MANAGER` |
+| `department` | String | Optional |
+| `phone` | String | Optional |
+| `status` | String | Enum: `ACTIVE`, `INACTIVE`, `LOCKED` (default `ACTIVE`) |
+| `failedLoginAttempts` | Number | Default `0` |
+| `lockUntil` | Date | Nullable |
+| `mustChangePassword` | Boolean | Default `false` |
+| `lastLoginAt` | Date | Nullable |
+| `createdBy` | ObjectId | Ref `users` |
+
+- **Indexes:** `{ email: 1 }` (unique), `{ employeeCode: 1 }` (unique), `{ role: 1, status: 1 }`.
+
+### 4.2 `refreshTokens`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `userId` | ObjectId | Ref `users`, required |
+| `tokenHash` | String | SHA-256 hex, unique, required |
+| `familyId` | String | Token rotation family for reuse detection |
+| `expiresAt` | Date | Required, TTL index (`expireAfterSeconds: 0`) |
+| `revokedAt` | Date | Nullable |
+| `replacedByTokenHash` | String | Nullable |
+| `ipAddress` | String | Optional |
+| `userAgent` | String | Optional |
+
+- **Indexes:** `{ tokenHash: 1 }` (unique), `{ userId: 1, revokedAt: 1 }`, `{ expiresAt: 1 }` (TTL).
+
+### 4.3 `suppliers`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `supplierCode` | String | Required, unique, uppercase |
+| `name` | String | Required, indexed |
+| `legalName` | String | Optional |
+| `contactPerson` | String | Optional |
+| `email` | String | Optional, lowercase |
+| `phone` | String | Optional |
+| `address` | Subdoc | `{ line1, line2, city, state, postalCode, country }` |
+| `taxId` | String | Optional, sparse unique |
+| `defaultLeadTimeDays` | Number | Default `7`, min `0` |
+| `paymentTerms` | String | Optional |
+| `status` | String | Enum: `ACTIVE`, `INACTIVE`, `BLOCKED` |
+| `notes` | String | Optional |
+| `createdBy` / `updatedBy` | ObjectId | Ref `users` |
+
+- **Indexes:** `{ supplierCode: 1 }` (unique), `{ status: 1, name: 1 }`, `{ taxId: 1 }` (unique, sparse).
+
+### 4.4 `materials`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `materialCode` | String | Required, unique, uppercase (SKU) |
+| `name` | String | Required |
+| `description` | String | Optional |
+| `category` | String | Required (e.g., `RAW_MATERIAL`, `COMPONENT`, `PACKAGING`, `CONSUMABLE`) |
+| `unitOfMeasure` | String | Enum: `KG`, `G`, `LTR`, `ML`, `PCS`, `MTR`, `BOX`, `SET`, `ROLL`, `TON` |
+| `allowDecimalQty` | Boolean | Default `false` (true for `KG`, `LTR`, `MTR`, etc.) |
+| `minStockLevel` | Number | Min `0`, default `0` |
+| `reorderLevel` | Number | Min `0`, default `0` |
+| `standardCost` | Number | Min `0`, optional (indicative only) |
+| `defaultWarehouseLocation` | String | Default `'MAIN_STORE'` |
+| `inspectionRequired` | Boolean | Default `true` |
+| `status` | String | Enum: `ACTIVE`, `INACTIVE` |
+| `createdBy` / `updatedBy` | ObjectId | Ref `users` |
+
+- **Indexes:** `{ materialCode: 1 }` (unique), `{ category: 1, status: 1 }`, `{ name: 'text', materialCode: 'text' }`.
+
+### 4.5 `purchaseOrders`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `poNumber` | String | Required, unique (e.g., `PO-2026-0001`) |
+| `supplierId` | ObjectId | Ref `suppliers`, required |
+| `poDate` | Date | Required |
+| `expectedDeliveryDate` | Date | Required |
+| `status` | String | Enum: `DRAFT`, `PENDING_APPROVAL`, `APPROVED`, `ISSUED`, `PARTIALLY_DISPATCHED`, `DISPATCHED`, `PARTIALLY_RECEIVED`, `FULLY_RECEIVED`, `CLOSED`, `CANCELLED` |
+| `currency` | String | Default `'INR'` |
+| `totalEstimatedValue` | Number | Min `0`, server-computed from lines |
+| `lines` | Array | Embedded PO lines (see below) |
+| `terms` / `notes` | String | Optional |
+| `submittedAt` | Date | Nullable |
+| `approvedBy` / `approvedAt` | ObjectId / Date | Ref `users`, nullable |
+| `issuedAt` | Date | Nullable |
+| `closedBy` / `closedAt` / `closeReason` | Mixed | Nullable |
+| `cancelReason` | String | Nullable |
+| `createdBy` / `updatedBy` | ObjectId | Ref `users` |
+
+**Embedded `lines[]`:**
+- `_id` (ObjectId, used as `poLineId` reference)
+- `materialId` (ObjectId, ref `materials`, required)
+- `materialCode` / `materialName` / `unitOfMeasure` (snapshot for historical accuracy)
+- `orderedQty` (Number, `> 0`)
+- `unitPrice` (Number, `>= 0`)
+- `lineTotal` (Number, computed)
+- `dispatchedQty` (Number, default `0`)
+- `receivedQty` (Number, default `0`)
+- `acceptedQty` (Number, default `0`)
+- `rejectedQty` (Number, default `0`)
+- `damagedQty` (Number, default `0`)
+- `pendingQty` (Number, computed `max(0, orderedQty - acceptedQty)`)
+- `lineStatus` (`OPEN`, `PARTIAL`, `COMPLETE`, `SHORT_CLOSED`)
+
+- **Indexes:** `{ poNumber: 1 }` (unique), `{ supplierId: 1, status: 1 }`, `{ status: 1, expectedDeliveryDate: 1 }`, `{ 'lines.materialId': 1 }`.
+
+### 4.6 `dispatches`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `dispatchNumber` | String | Required, unique (`DSP-2026-0001`) |
+| `poId` | ObjectId | Ref `purchaseOrders`, required |
+| `supplierId` | ObjectId | Ref `suppliers`, required |
+| `dispatchDate` | Date | Required |
+| `expectedArrivalDate` | Date | Required |
+| `transporterName` | String | Optional |
+| `vehicleNumber` | String | Required, uppercase normalized |
+| `driverName` / `driverPhone` | String | Optional |
+| `lrNumber` | String | Optional (Lorry Receipt) |
+| `invoiceNumber` / `challanNumber` | String | Optional (at least one recommended) |
+| `status` | String | Enum: `SCHEDULED`, `IN_TRANSIT`, `ARRIVED`, `UNLOADING`, `COMPLETED`, `CANCELLED` |
+| `lines` | Array | `[{ poLineId, materialId, materialCode, unitOfMeasure, dispatchedQty, packagingNotes }]` |
+| `remarks` | String | Optional |
+| `recordedBy` | ObjectId | Ref `users`, required |
+
+- **Indexes:** `{ dispatchNumber: 1 }` (unique), `{ poId: 1, status: 1 }`, `{ supplierId: 1, expectedArrivalDate: 1 }`, `{ vehicleNumber: 1, status: 1 }`, `{ status: 1, expectedArrivalDate: 1 }`.
+
+### 4.7 `gateArrivals`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `gateEntryNumber` | String | Required, unique (`GE-2026-0001`) |
+| `dispatchId` | ObjectId | Ref `dispatches`, nullable (if unscheduled) |
+| `poId` | ObjectId | Ref `purchaseOrders`, required |
+| `supplierId` | ObjectId | Ref `suppliers`, required |
+| `vehicleNumber` | String | Required, uppercase |
+| `driverName` / `driverPhone` | String | Optional |
+| `invoiceNumber` / `challanNumber` | String | Optional |
+| `arrivalTime` | Date | Required, default `Date.now` |
+| `dockAssigned` | String | Optional |
+| `securityCheckStatus` | String | Enum: `PENDING`, `VERIFIED`, `FLAGGED` |
+| `sealIntact` | Boolean | Optional |
+| `unscheduledFlag` | Boolean | Default `false` |
+| `status` | String | Enum: `ARRIVED`, `AWAITING_UNLOAD`, `SENT_TO_WAREHOUSE`, `COMPLETED`, `REJECTED_AT_GATE` |
+| `exitTime` | Date | Nullable |
+| `recordedBy` | ObjectId | Ref `users`, required |
+| `remarks` | String | Optional |
+
+- **Indexes:** `{ gateEntryNumber: 1 }` (unique), `{ status: 1, arrivalTime: -1 }`, `{ dispatchId: 1 }`, `{ poId: 1 }`, `{ vehicleNumber: 1, arrivalTime: -1 }`.
+
+### 4.8 `goodsReceipts`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `grnNumber` | String | Required, unique (`GRN-2026-0001`) |
+| `poId` | ObjectId | Ref `purchaseOrders`, required |
+| `dispatchId` | ObjectId | Ref `dispatches`, nullable |
+| `gateArrivalId` | ObjectId | Ref `gateArrivals`, nullable |
+| `supplierId` | ObjectId | Ref `suppliers`, required |
+| `warehouseLocation` | String | Required, default `'MAIN_STORE'` |
+| `receivedDate` | Date | Required |
+| `status` | String | Enum: `DRAFT`, `UNDER_INSPECTION`, `VERIFIED`, `POSTED`, `CANCELLED` |
+| `isPosted` | Boolean | Required, default `false` (**BR-06** guard) |
+| `postingIdempotencyKey` | String | Unique sparse index (prevents duplicate posting retries) |
+| `verifiedBy` / `verifiedAt` | ObjectId / Date | Nullable |
+| `postedBy` / `postedAt` | ObjectId / Date | Nullable |
+| `lines` | Array | Embedded GRN lines (see below) |
+| `remarks` | String | Optional |
+| `createdBy` / `updatedBy` | ObjectId | Ref `users` |
+
+**Embedded `lines[]`:**
+- `_id` (ObjectId, used as `grnLineId`)
+- `poLineId` (ObjectId, required)
+- `materialId` (ObjectId, ref `materials`, required)
+- `materialCode` / `materialName` / `unitOfMeasure` (snapshot)
+- `expectedQty` (Number, `>= 0`)
+- `receivedQty` (Number, `>= 0`)
+- `acceptedQty` (Number, `>= 0`)
+- `rejectedQty` (Number, `>= 0`)
+- `damagedQty` (Number, `>= 0`)
+- `shortQty` (Number, `>= 0`, server-computed `max(0, expectedQty - receivedQty)`)
+- `excessQty` (Number, `>= 0`, server-computed `max(0, receivedQty - expectedQty)`)
+- `excessAcceptedApproved` (Boolean, default `false` — per policy **A-03**)
+- `batchNumber` / `storageBin` / `inspectionNotes` (String, optional)
+
+- **Line Validation:** `receivedQty === acceptedQty + rejectedQty + damagedQty`.
+- **Indexes:** `{ grnNumber: 1 }` (unique), `{ postingIdempotencyKey: 1 }` (unique, sparse), `{ poId: 1, status: 1 }`, `{ gateArrivalId: 1 }`, `{ status: 1, receivedDate: -1 }`, `{ 'lines.materialId': 1 }`.
+
+### 4.9 `materialDiscrepancies`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `discrepancyNumber` | String | Unique (`DISC-2026-0001`) |
+| `grnId` | ObjectId | Ref `goodsReceipts`, required |
+| `grnLineId` | ObjectId | Required |
+| `poId` | ObjectId | Ref `purchaseOrders`, required |
+| `supplierId` | ObjectId | Ref `suppliers`, required |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `type` | String | Enum: `SHORT`, `EXCESS`, `DAMAGED`, `QUALITY_REJECTED` |
+| `quantity` | Number | `> 0`, required |
+| `resolvedQty` | Number | `>= 0`, default `0` |
+| `unitOfMeasure` | String | Required |
+| `severity` | String | Enum: `LOW`, `MEDIUM`, `HIGH` |
+| `status` | String | Enum: `OPEN`, `UNDER_REVIEW`, `PENDING_SUPPLIER`, `RESOLVED`, `CLOSED` |
+| `resolutionType` | String | Nullable enum: `RETURN_TO_VENDOR`, `REPLACEMENT_EXPECTED`, `CREDIT_NOTE`, `SCRAPPED`, `EXCESS_APPROVED_PO_AMENDED`, `SHORT_CLOSED`, `WAIVED` |
+| `resolutionNotes` | String | Optional |
+| `assignedTo` / `resolvedBy` | ObjectId | Ref `users`, nullable |
+| `resolvedAt` | Date | Nullable |
+
+- **Indexes:** `{ discrepancyNumber: 1 }` (unique), `{ grnId: 1, grnLineId: 1, type: 1 }` (unique — prevents duplicate discrepancy generation), `{ status: 1, type: 1 }`, `{ supplierId: 1, status: 1 }`, `{ materialId: 1 }`.
+
+### 4.10 `inventoryBalances`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `warehouseLocation` | String | Required, default `'MAIN_STORE'` |
+| `onHandQty` | Number | Required, `>= 0`, default `0` |
+| `reservedQty` | Number | Required, `>= 0`, default `0` |
+| `availableQty` | Number | Required, `>= 0`, default `0` (`onHandQty - reservedQty`) |
+| `damagedQuarantineQty` | Number | Required, `>= 0`, default `0` |
+| `rejectedQty` | Number | Required, `>= 0`, default `0` |
+| `lastMovementAt` | Date | Nullable |
+| `version` | Number | Optimistic concurrency counter |
+
+- **Indexes:** `{ materialId: 1, warehouseLocation: 1 }` (unique), `{ availableQty: 1 }`, `{ materialId: 1 }`.
+
+### 4.11 `stockTransactions` *(Append-Only Immutable Ledger)*
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `transactionNumber` | String | Required, unique (`TXN-2026-00001`) |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `warehouseLocation` | String | Required |
+| `bucket` | String | Enum: `ON_HAND`, `RESERVED`, `DAMAGED_QUARANTINE`, `REJECTED` |
+| `transactionType` | String | Enum: `GRN_RECEIPT`, `DAMAGED_QUARANTINE`, `QUALITY_REJECT`, `EXCESS_ACCEPT_IN`, `RESERVATION`, `RESERVATION_RELEASE`, `PRODUCTION_ISSUE`, `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `RTV_OUT`, `SCRAP_OUT` |
+| `direction` | String | Enum: `IN`, `OUT`, `LOCK`, `UNLOCK` |
+| `quantity` | Number | Required, `> 0` |
+| `signedChange` | Number | Signed delta applied to `bucket` |
+| `beforeQty` | Number | Required, `>= 0` |
+| `afterQty` | Number | Required, `>= 0` |
+| `referenceType` | String | Enum: `GOODS_RECEIPT`, `PRODUCTION_REQUIREMENT`, `STOCK_RESERVATION`, `STOCK_ADJUSTMENT`, `MATERIAL_DISCREPANCY` |
+| `referenceId` | ObjectId | Required |
+| `referenceNumber` | String | Required |
+| `referenceLineId` | ObjectId | Optional (e.g., `grnLineId`) |
+| `idempotencyKey` | String | Unique sparse index |
+| `reason` | String | Required |
+| `performedBy` | ObjectId | Ref `users`, required |
+| `approvedBy` | ObjectId | Ref `users`, nullable |
+| `createdAt` | Date | Immutable timestamp |
+
+- **Indexes:**
+  - `{ transactionNumber: 1 }` (unique)
+  - `{ idempotencyKey: 1 }` (unique, sparse)
+  - `{ referenceType: 1, referenceId: 1, referenceLineId: 1, bucket: 1, transactionType: 1 }` (unique, partial/sparse for `GOODS_RECEIPT` postings — database-level **BR-06** guarantee)
+  - `{ materialId: 1, createdAt: -1 }`
+  - `{ transactionType: 1, createdAt: -1 }`
+  - `{ referenceId: 1, referenceType: 1 }`
+
+### 4.12 `stockAdjustments` *(Controlled Manual Adjustment Workflow)*
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `adjustmentNumber` | String | Unique (`ADJ-2026-0001`) |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `warehouseLocation` | String | Default `'MAIN_STORE'` |
+| `bucket` | String | Enum: `ON_HAND`, `DAMAGED_QUARANTINE`, `REJECTED` |
+| `adjustmentType` | String | Enum: `ADJUSTMENT_IN`, `ADJUSTMENT_OUT`, `SCRAP_OUT` |
+| `quantity` | Number | `> 0`, required |
+| `reasonCategory` | String | Enum: `CYCLE_COUNT_GAIN`, `CYCLE_COUNT_LOSS`, `STORAGE_DAMAGE`, `OPENING_STOCK`, `CORRECTION` |
+| `reason` | String | Required, min 10 chars |
+| `status` | String | Enum: `PENDING_APPROVAL`, `APPROVED`, `REJECTED`, `CANCELLED` |
+| `requestedBy` | ObjectId | Ref `users`, required |
+| `approvedBy` / `approvedAt` | ObjectId / Date | Nullable |
+| `rejectionReason` | String | Nullable |
+
+- **Indexes:** `{ adjustmentNumber: 1 }` (unique), `{ status: 1, createdAt: -1 }`, `{ materialId: 1 }`.
+
+### 4.13 `productionRequirements`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `requirementNumber` | String | Unique (`PR-2026-0001`) |
+| `title` | String | Required |
+| `productCode` / `batchNumber` | String | Optional |
+| `plannedStartDate` | Date | Required |
+| `plannedEndDate` | Date | Optional |
+| `priority` | String | Enum: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+| `status` | String | Enum: `DRAFT`, `SUBMITTED`, `CHECKED`, `RESERVED`, `PARTIALLY_ISSUED`, `ISSUED`, `IN_PRODUCTION`, `COMPLETED`, `CANCELLED` |
+| `readinessStatus` | String | Enum: `NOT_EVALUATED`, `READY`, `PARTIALLY_READY`, `NOT_READY` |
+| `lastEvaluatedAt` | Date | Nullable |
+| `lines` | Array | `[{ _id, materialId, materialCode, unitOfMeasure, requiredQty, allocatedQty, issuedQty, availableSnapshotQty, shortageQty, lineReadiness }]` |
+| `notes` | String | Optional |
+| `createdBy` / `approvedBy` | ObjectId | Ref `users` |
+
+- **Indexes:** `{ requirementNumber: 1 }` (unique), `{ status: 1, plannedStartDate: 1 }`, `{ readinessStatus: 1, priority: 1 }`, `{ 'lines.materialId': 1 }`.
+
+### 4.14 `stockReservations`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `productionRequirementId` | ObjectId | Ref `productionRequirements`, required |
+| `requirementLineId` | ObjectId | Required |
+| `inventoryBalanceId` | ObjectId | Ref `inventoryBalances`, required |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `warehouseLocation` | String | Default `'MAIN_STORE'` |
+| `reservedQty` | Number | Original/total reserved (`> 0`) |
+| `consumedQty` | Number | Issued to production (`>= 0`) |
+| `releasedQty` | Number | Released back to available (`>= 0`) |
+| `activeQty` | Number | Remaining locked (`reservedQty - consumedQty - releasedQty`) |
+| `status` | String | Enum: `ACTIVE`, `PARTIALLY_CONSUMED`, `CONSUMED`, `RELEASED` |
+| `reservedBy` | ObjectId | Ref `users`, required |
+
+- **Indexes:** `{ productionRequirementId: 1, status: 1 }`, `{ materialId: 1, status: 1 }`, `{ inventoryBalanceId: 1, status: 1 }`.
+
+### 4.15 `materialShortages`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `shortageNumber` | String | Unique (`SHG-2026-0001`) |
+| `productionRequirementId` | ObjectId | Ref `productionRequirements`, nullable (if reorder-level alert) |
+| `materialId` | ObjectId | Ref `materials`, required |
+| `requiredQty` | Number | `> 0` |
+| `availableAtDetectionQty` | Number | `>= 0` |
+| `shortageQty` | Number | `> 0` |
+| `unitOfMeasure` | String | Required |
+| `severity` | String | Enum: `LOW`, `MEDIUM`, `HIGH`, `CRITICAL` |
+| `requiredByDate` | Date | Nullable |
+| `linkedPoId` | ObjectId | Ref `purchaseOrders`, nullable |
+| `status` | String | Enum: `OPEN`, `PO_RAISED`, `IN_TRANSIT`, `PARTIALLY_RESOLVED`, `RESOLVED`, `CANCELLED` |
+| `ownerId` | ObjectId | Ref `users`, nullable |
+| `notes` | String | Optional |
+| `resolvedAt` | Date | Nullable |
+
+- **Indexes:** `{ shortageNumber: 1 }` (unique), `{ productionRequirementId: 1, materialId: 1, status: 1 }`, `{ status: 1, severity: 1, requiredByDate: 1 }`, `{ materialId: 1, status: 1 }`.
+
+### 4.16 `auditLogs` *(Append-Only)*
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `action` | String | Required (e.g., `GRN_POSTED`, `PO_APPROVED`, `LOGIN_FAILED`) |
+| `module` | String | Required |
+| `entityType` | String | Required |
+| `entityId` | ObjectId | Nullable (for failed login of unknown user) |
+| `entityNumber` | String | Optional |
+| `actorId` | ObjectId | Ref `users`, nullable |
+| `actorName` / `actorRole` | String | Snapshot at time of event |
+| `outcome` | String | Enum: `SUCCESS`, `FAILURE` |
+| `summary` | String | Required |
+| `changes` | Mixed | Sanitized `{ before, after }` (secrets stripped) |
+| `ipAddress` / `userAgent` / `requestId` | String | Trace metadata |
+| `createdAt` | Date | Immutable timestamp |
+
+- **Indexes:** `{ createdAt: -1 }`, `{ module: 1, action: 1, createdAt: -1 }`, `{ entityType: 1, entityId: 1, createdAt: -1 }`, `{ actorId: 1, createdAt: -1 }`.
+
+### 4.17 `notifications`
+| Field | Type | Constraints / Notes |
+| --- | --- | --- |
+| `_id` | ObjectId | PK |
+| `recipientUserId` | ObjectId | Ref `users`, required |
+| `type` | String | Required (e.g., `GRN_DISCREPANCY`, `SHORTAGE_CRITICAL`, `PO_APPROVAL_REQUIRED`) |
+| `severity` | String | Enum: `INFO`, `WARNING`, `CRITICAL` |
+| `title` | String | Required |
+| `message` | String | Required |
+| `entityType` / `entityId` / `entityNumber` | Mixed | Deep-link metadata |
+| `actionUrl` | String | Relative React route (e.g., `/goods-receipts/<id>`) |
+| `isRead` | Boolean | Default `false` |
+| `readAt` | Date | Nullable |
+
+- **Indexes:** `{ recipientUserId: 1, isRead: 1, createdAt: -1 }`, `{ createdAt: 1 }` (optional TTL e.g., 90 days if approved).
+
+### 4.18 `settings` & `counters`
+
+**`settings`** (singleton document keyed by `key: 'PLANT_CONFIG'`):
+- `plantName`, `plantCode`, `timezone`, `currency`, `defaultWarehouseLocation`
+- `documentPrefixes` (`{ PO, DSP, GE, GRN, DISC, PR, SHG, TXN, ADJ }`)
+- `poApprovalRequired`, `poApprovalThresholdAmount`
+- `grnRequireDualVerification`
+- `excessQuantityPolicy` (`HOLD_FOR_APPROVAL` | `ALLOW_WITH_TOLERANCE`), `excessTolerancePercent`
+- `stockAdjustmentApprovalRequired`
+- `allowPartialReadinessStart`
+- `lowStockAlertEnabled`
+- `sessionSettings` (`{ maxFailedLogins, lockoutMinutes }`)
+- `updatedBy`, `updatedAt`
+
+**`counters`** (atomic sequence generator):
+- `_id`: String key (e.g., `'GRN-2026'`, `'PO-2026'`, `'TXN-2026'`)
+- `seq`: Number (atomically incremented via `$inc: { seq: 1 }`)
