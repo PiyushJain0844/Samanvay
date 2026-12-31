@@ -10,6 +10,7 @@ import supplierRoutes from './routes/supplierRoutes.js';
 import materialRoutes from './routes/materialRoutes.js';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes.js';
 import dispatchRoutes from './routes/dispatchRoutes.js';
+import gateArrivalRoutes from './routes/gateArrivalRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import {
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/materials', materialRoutes);
   app.use('/api/purchase-orders', purchaseOrderRoutes);
   app.use('/api/dispatches', dispatchRoutes);
+  app.use('/api/gate-arrivals', gateArrivalRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);

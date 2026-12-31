@@ -10,6 +10,8 @@ import { PurchaseOrderDetailPage } from '../pages/purchaseOrders/PurchaseOrderDe
 import { DispatchesPage } from '../pages/dispatches/DispatchesPage.jsx';
 import { CreateDispatchPage } from '../pages/dispatches/CreateDispatchPage.jsx';
 import { DispatchDetailPage } from '../pages/dispatches/DispatchDetailPage.jsx';
+import { GateArrivalsPage } from '../pages/gateArrivals/GateArrivalsPage.jsx';
+import { GateArrivalDetailPage } from '../pages/gateArrivals/GateArrivalDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -57,10 +59,8 @@ export function renderProtectedRoutes() {
         <Route
           element={<ProtectedRouteGuard allowedRoles={moduleByKey['gate-arrivals'].allowedRoles} />}
         >
-          <Route
-            path="/gate-arrivals"
-            element={<ModulePlaceholderPage item={moduleByKey['gate-arrivals']} />}
-          />
+          <Route path="/gate-arrivals" element={<GateArrivalsPage />} />
+          <Route path="/gate-arrivals/:id" element={<GateArrivalDetailPage />} />
         </Route>
         <Route
           element={<ProtectedRouteGuard allowedRoles={moduleByKey['goods-receipts'].allowedRoles} />}

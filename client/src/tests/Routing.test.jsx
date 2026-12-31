@@ -51,6 +51,15 @@ vi.mock('../services/dispatchService.js', () => ({
   },
 }));
 
+vi.mock('../services/gateArrivalService.js', () => ({
+  gateArrivalService: {
+    list: vi.fn().mockResolvedValue({
+      gateArrivals: [],
+      pagination: { page: 1, limit: 10, total: 0, totalPages: 1 },
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

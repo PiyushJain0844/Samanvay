@@ -29,6 +29,8 @@ const STATUS_MAP = {
   IN_PRODUCTION: { label: 'In Production', variant: 'info' },
   PREPARED: { label: 'Prepared', variant: 'info' },
   DELAYED: { label: 'Delayed', variant: 'danger' },
+  DISCREPANCY_FOUND: { label: 'Discrepancy Found', variant: 'danger' },
+  FORWARDED_TO_WAREHOUSE: { label: 'Forwarded to Warehouse', variant: 'success' },
   ARRIVED_AT_GATE: { label: 'Arrived at Gate', variant: 'info' },
   ARRIVED: { label: 'Arrived', variant: 'info' },
 

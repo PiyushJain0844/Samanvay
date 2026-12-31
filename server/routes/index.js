@@ -5,6 +5,7 @@ import supplierRoutes from './supplierRoutes.js';
 import materialRoutes from './materialRoutes.js';
 import purchaseOrderRoutes from './purchaseOrderRoutes.js';
 import dispatchRoutes from './dispatchRoutes.js';
+import gateArrivalRoutes from './gateArrivalRoutes.js';
 
 const router = Router();
 
@@ -14,5 +15,6 @@ router.use('/suppliers', supplierRoutes);
 router.use('/materials', materialRoutes);
 router.use('/purchase-orders', purchaseOrderRoutes);
 router.use('/dispatches', dispatchRoutes);
+router.use('/gate-arrivals', gateArrivalRoutes);
 
 export default router;
