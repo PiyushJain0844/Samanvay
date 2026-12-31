@@ -27,6 +27,9 @@ const STATUS_MAP = {
   SCHEDULED: { label: 'Scheduled', variant: 'info' },
   RESERVED: { label: 'Reserved', variant: 'info' },
   IN_PRODUCTION: { label: 'In Production', variant: 'info' },
+  PREPARED: { label: 'Prepared', variant: 'info' },
+  DELAYED: { label: 'Delayed', variant: 'danger' },
+  ARRIVED_AT_GATE: { label: 'Arrived at Gate', variant: 'info' },
   ARRIVED: { label: 'Arrived', variant: 'info' },
 
   PENDING: { label: 'Pending', variant: 'warning' },

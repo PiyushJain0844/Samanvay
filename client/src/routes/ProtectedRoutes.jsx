@@ -7,6 +7,9 @@ import { MaterialDetailPage } from '../pages/materials/MaterialDetailPage.jsx';
 import { PurchaseOrdersPage } from '../pages/purchaseOrders/PurchaseOrdersPage.jsx';
 import { CreatePurchaseOrderPage } from '../pages/purchaseOrders/CreatePurchaseOrderPage.jsx';
 import { PurchaseOrderDetailPage } from '../pages/purchaseOrders/PurchaseOrderDetailPage.jsx';
+import { DispatchesPage } from '../pages/dispatches/DispatchesPage.jsx';
+import { CreateDispatchPage } from '../pages/dispatches/CreateDispatchPage.jsx';
+import { DispatchDetailPage } from '../pages/dispatches/DispatchDetailPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -45,10 +48,11 @@ export function renderProtectedRoutes() {
           <Route path="/purchase-orders/:id" element={<PurchaseOrderDetailPage />} />
         </Route>
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.dispatches.allowedRoles} />}>
-          <Route
-            path="/dispatches"
-            element={<ModulePlaceholderPage item={moduleByKey.dispatches} />}
-          />
+          <Route path="/dispatches" element={<DispatchesPage />} />
+          <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'purchase_manager']} />}>
+            <Route path="/dispatches/new" element={<CreateDispatchPage />} />
+          </Route>
+          <Route path="/dispatches/:id" element={<DispatchDetailPage />} />
         </Route>
         <Route
           element={<ProtectedRouteGuard allowedRoles={moduleByKey['gate-arrivals'].allowedRoles} />}
