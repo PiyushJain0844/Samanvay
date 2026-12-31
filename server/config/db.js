@@ -1,4 +1,5 @@
 import mongoose from 'mongoose';
+import { env } from './env.js';
 
 const READY_STATES = {
   0: 'disconnected',
@@ -8,12 +9,16 @@ const READY_STATES = {
 };
 
 export function getDbStatus() {
-  return READY_STATES[mongoose.connection.readyState] || 'unknown';
+  const state = mongoose.connection.readyState;
+  if (state === 0 && !env.MONGODB_URI) {
+    return 'not_configured';
+  }
+  return READY_STATES[state] || 'unknown';
 }
 
-export async function connectDB(mongoUri) {
+export async function connectDB(mongoUri = env.MONGODB_URI) {
   if (!mongoUri) {
-    throw new Error('MONGO_URI is required to connect to MongoDB.');
+    throw new Error('MONGODB_URI is required to connect to MongoDB.');
   }
   await mongoose.connect(mongoUri);
   console.log(`MongoDB connected: ${mongoose.connection.name}`);

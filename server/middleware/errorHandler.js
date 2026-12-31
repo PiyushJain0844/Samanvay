@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { AppError } from '../utils/AppError.js';
+import { sendError } from '../utils/apiResponse.js';
 import { env } from '../config/env.js';
 
 export function requestIdMiddleware(req, res, next) {
@@ -13,29 +14,119 @@ export function requestIdMiddleware(req, res, next) {
   next();
 }
 
-export function notFoundHandler(req, res, next) {
-  next(new AppError(`Route not found: ${req.method} ${req.originalUrl}`, 404, 'NOT_FOUND'));
+export function notFoundHandler(req, _res, next) {
+  next(AppError.notFound(`Route not found: ${req.method} ${req.originalUrl}`));
 }
 
-export function errorHandler(err, req, res, _next) {
-  const statusCode = err.statusCode || 500;
-  const code = err.code || (statusCode === 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR');
-  const message =
-    statusCode === 500 && env.NODE_ENV === 'production'
-      ? 'An unexpected error occurred.'
-      : err.message || 'An unexpected error occurred.';
-
-  if (statusCode >= 500 && env.NODE_ENV !== 'test') {
-    console.error(`[${res.locals.requestId}]`, err);
+function normalizeError(err) {
+  if (err instanceof AppError) {
+    return {
+      statusCode: err.statusCode,
+      code: err.code,
+      message: err.message,
+      errors: err.errors,
+    };
   }
 
-  return res.status(statusCode).json({
-    success: false,
-    error: {
-      code,
-      message,
-      details: err.details || [],
-      requestId: res.locals.requestId || null,
-    },
-  });
+  // Invalid JSON body from express.json()
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return {
+      statusCode: 400,
+      code: 'INVALID_JSON',
+      message: 'Malformed JSON payload in request body.',
+      errors: [{ field: 'body', message: 'Request body must be valid JSON.' }],
+    };
+  }
+
+  // Zod validation error
+  if (err?.name === 'ZodError' && Array.isArray(err.issues)) {
+    return {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Invalid request data.',
+      errors: err.issues.map((issue) => ({
+        field: issue.path.join('.') || 'request',
+        message: issue.message,
+      })),
+    };
+  }
+
+  // Mongoose ValidationError
+  if (err?.name === 'ValidationError' && err.errors) {
+    return {
+      statusCode: 400,
+      code: 'VALIDATION_ERROR',
+      message: 'Database validation failed.',
+      errors: Object.values(err.errors).map((item) => ({
+        field: item.path,
+        message: item.message,
+      })),
+    };
+  }
+
+  // Mongoose invalid ObjectId / CastError
+  if (err?.name === 'CastError') {
+    return {
+      statusCode: 400,
+      code: 'INVALID_ID',
+      message: `Invalid identifier for field "${err.path}".`,
+      errors: [{ field: err.path, message: 'Invalid value format.' }],
+    };
+  }
+
+  // MongoDB duplicate key error (E11000)
+  if (err?.code === 11000) {
+    const duplicateFields = Object.keys(err.keyPattern || err.keyValue || {});
+    const label = duplicateFields.length > 0 ? duplicateFields.join(', ') : 'unique field';
+    return {
+      statusCode: 409,
+      code: 'CONFLICT',
+      message: `A record with the same ${label} already exists.`,
+      errors: duplicateFields.map((field) => ({
+        field,
+        message: 'Value must be unique.',
+      })),
+    };
+  }
+
+  // JWT authentication errors
+  if (err?.name === 'TokenExpiredError') {
+    return {
+      statusCode: 401,
+      code: 'TOKEN_EXPIRED',
+      message: 'Authentication token has expired.',
+      errors: [],
+    };
+  }
+
+  if (err?.name === 'JsonWebTokenError') {
+    return {
+      statusCode: 401,
+      code: 'AUTH_REQUIRED',
+      message: 'Invalid authentication token.',
+      errors: [],
+    };
+  }
+
+  // CORS rejection or unexpected server error
+  const statusCode = Number.isInteger(err?.statusCode) && err.statusCode >= 400 ? err.statusCode : 500;
+  return {
+    statusCode,
+    code: statusCode === 500 ? 'INTERNAL_ERROR' : 'REQUEST_ERROR',
+    message:
+      statusCode === 500
+        ? 'An unexpected internal server error occurred.'
+        : err?.message || 'Request failed.',
+    errors: [],
+  };
+}
+
+export function errorHandler(err, _req, res, _next) {
+  const normalized = normalizeError(err);
+
+  if (normalized.statusCode >= 500 && env.NODE_ENV !== 'test') {
+    console.error(`[${res.locals.requestId || 'no-req-id'}]`, err);
+  }
+
+  return sendError(res, normalized);
 }

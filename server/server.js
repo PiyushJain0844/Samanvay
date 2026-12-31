@@ -3,10 +3,10 @@ import { env } from './config/env.js';
 import { connectDB, disconnectDB } from './config/db.js';
 
 async function startServer() {
-  if (env.MONGO_URI) {
-    await connectDB(env.MONGO_URI);
+  if (env.MONGODB_URI) {
+    await connectDB(env.MONGODB_URI);
   } else {
-    console.warn('MONGO_URI not configured. Server starting without database connection.');
+    console.warn('MONGODB_URI not configured. Server starting without database connection.');
   }
 
   const server = app.listen(env.PORT, () => {

@@ -1,14 +1,16 @@
 import { getDbStatus } from '../config/db.js';
+import { env } from '../config/env.js';
 import { sendSuccess } from '../utils/apiResponse.js';
 
-export function getHealth(req, res) {
+export function getHealth(_req, res) {
   sendSuccess(res, {
     message: 'Samanvay API is running',
     data: {
-      service: 'samanvay-server',
+      appName: 'Samanvay',
       status: 'ok',
-      database: getDbStatus(),
+      environment: env.NODE_ENV,
       timestamp: new Date().toISOString(),
+      database: getDbStatus(),
     },
   });
 }
