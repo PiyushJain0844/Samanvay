@@ -1,6 +1,7 @@
 import { Route, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout.jsx';
 import { OverviewPage } from '../pages/OverviewPage.jsx';
+import { SuppliersPage } from '../pages/suppliers/SuppliersPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -19,10 +20,7 @@ export function renderProtectedRoutes() {
 
         {/* Master Data */}
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.suppliers.allowedRoles} />}>
-          <Route
-            path="/suppliers"
-            element={<ModulePlaceholderPage item={moduleByKey.suppliers} />}
-          />
+          <Route path="/suppliers" element={<SuppliersPage />} />
         </Route>
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.materials.allowedRoles} />}>
           <Route
