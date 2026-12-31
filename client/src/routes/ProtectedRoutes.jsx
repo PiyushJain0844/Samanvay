@@ -28,6 +28,7 @@ import { ProductionRequirementDetailPage } from '../pages/production/ProductionR
 import { ProductionReadinessPage } from '../pages/production/ProductionReadinessPage.jsx';
 import { ShortagesPage } from '../pages/production/ShortagesPage.jsx';
 import { ShortageDetailPage } from '../pages/production/ShortageDetailPage.jsx';
+import { AnalyticsPage } from '../pages/analytics/AnalyticsPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -116,10 +117,7 @@ export function renderProtectedRoutes() {
         </Route>
 
         {/* Analytics & Alerts */}
-        <Route
-          path="/reports"
-          element={<ModulePlaceholderPage item={moduleByKey.reports} />}
-        />
+        <Route path="/reports" element={<AnalyticsPage />} />
         <Route
           path="/notifications"
           element={<ModulePlaceholderPage item={moduleByKey.notifications} />}

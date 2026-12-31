@@ -140,6 +140,24 @@ vi.mock('../services/dashboardService.js', () => ({
   },
 }));
 
+vi.mock('../services/analyticsService.js', () => ({
+  analyticsService: {
+    fetchModule: vi.fn().mockResolvedValue({
+      module: 'procurement',
+      metrics: {
+        totalOrders: 0,
+        totalOrderedValue: 0,
+        pendingApprovalValue: 0,
+        avgApprovalDurationHours: 0,
+        ordersAwaitingDispatch: 0,
+        delayedOrders: 0,
+      },
+      charts: { ordersByStatus: [] },
+      definitions: {},
+    }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

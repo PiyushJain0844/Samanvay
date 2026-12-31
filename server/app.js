@@ -19,6 +19,7 @@ import productionRequirementRoutes from './routes/productionRequirementRoutes.js
 import productionReadinessRoutes from './routes/productionReadinessRoutes.js';
 import materialShortageRoutes from './routes/materialShortageRoutes.js';
 import dashboardRoutes from './routes/dashboardRoutes.js';
+import analyticsRoutes from './routes/analyticsRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import {
@@ -76,6 +77,7 @@ export function createApp() {
   app.use('/api/production-readiness', productionReadinessRoutes);
   app.use('/api/shortages', materialShortageRoutes);
   app.use('/api/dashboard', dashboardRoutes);
+  app.use('/api/analytics', analyticsRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);
