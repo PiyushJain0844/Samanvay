@@ -17,6 +17,9 @@ import { CreateGoodsReceiptPage } from '../pages/goodsReceipts/CreateGoodsReceip
 import { GoodsReceiptDetailPage } from '../pages/goodsReceipts/GoodsReceiptDetailPage.jsx';
 import { QualityInspectionsPage } from '../pages/goodsReceipts/QualityInspectionsPage.jsx';
 import { DiscrepanciesPage } from '../pages/goodsReceipts/DiscrepanciesPage.jsx';
+import { InventoryPage } from '../pages/inventory/InventoryPage.jsx';
+import { StockLedgerPage } from '../pages/inventory/StockLedgerPage.jsx';
+import { InventoryAdjustmentsPage } from '../pages/inventory/InventoryAdjustmentsPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -81,14 +84,9 @@ export function renderProtectedRoutes() {
 
         {/* Inventory with nested sub-routes */}
         <Route element={<ProtectedRouteGuard allowedRoles={moduleByKey.inventory.allowedRoles} />}>
-          <Route
-            path="/inventory"
-            element={<ModulePlaceholderPage item={moduleByKey.inventory} />}
-          >
-            <Route index element={null} />
-            <Route path="ledger" element={null} />
-            <Route path="adjustments" element={null} />
-          </Route>
+          <Route path="/inventory" element={<InventoryPage />} />
+          <Route path="/inventory/ledger" element={<StockLedgerPage />} />
+          <Route path="/inventory/adjustments" element={<InventoryAdjustmentsPage />} />
         </Route>
 
         {/* Production with nested sub-routes */}

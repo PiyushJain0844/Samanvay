@@ -2,6 +2,7 @@ import { GoodsReceipt } from '../models/GoodsReceipt.js';
 import { GateArrival } from '../models/GateArrival.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
+import { postAcceptedGrnToInventory } from './inventoryService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 
@@ -544,7 +545,16 @@ export async function postGoodsReceipt(id, payload, actor) {
     await po.save();
   }
 
-  return serializeGoodsReceipt(posted);
+  // Post ONLY accepted quantities from this posted GRN into inventory + immutable ledger
+  const inventoryResult = await postAcceptedGrnToInventory(posted, actor, {
+    warehouseLocation: payload?.warehouseLocation || 'MAIN',
+    postedAt: now,
+  });
+
+  return {
+    ...serializeGoodsReceipt(posted),
+    inventoryPosting: inventoryResult,
+  };
 }
 
 export async function getGoodsReceiptHistory(id) {

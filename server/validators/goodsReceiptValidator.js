@@ -110,6 +110,12 @@ export const updateGoodsReceiptSchema = z
 
 export const postGoodsReceiptSchema = z
   .object({
+    warehouseLocation: z
+      .string()
+      .trim()
+      .toUpperCase()
+      .regex(/^[A-Z0-9][A-Z0-9/_-]{1,59}$/, 'Warehouse location must be 2-60 valid characters.')
+      .optional(),
     comment: z.string().trim().max(500).optional(),
   })
   .strict();

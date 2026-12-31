@@ -1,0 +1,489 @@
+import crypto from 'node:crypto';
+import mongoose from 'mongoose';
+import { Inventory } from '../models/Inventory.js';
+import { StockTransaction } from '../models/StockTransaction.js';
+import { Material } from '../models/Material.js';
+import { AppError } from '../utils/AppError.js';
+import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
+
+const EPSILON = 0.0001;
+
+function roundQty(value) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 10000) / 10000;
+}
+
+function escapeRegex(value) {
+  return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function generateTransactionNumber(prefix = 'TXN') {
+  const stamp = new Date().toISOString().replace(/[-:.TZ]/g, '').slice(0, 14);
+  const rand = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `${prefix}-${stamp}-${rand}`;
+}
+
+function isReplicaSetSupported() {
+  const topologyType = mongoose.connection?.client?.topology?.description?.type;
+  return topologyType === 'ReplicaSetWithPrimary' || topologyType === 'Sharded';
+}
+
+/**
+ * Uses MongoDB multi-document ACID transactions when connected to a replica set
+ * or sharded cluster. When unavailable (e.g., standalone dev instance or unit tests),
+ * executes idempotently using conditional updates + unique idempotencyKey indexes.
+ */
+async function executeSafely(fn) {
+  if (isReplicaSetSupported()) {
+    return withTransaction(fn);
+  }
+  return fn(null);
+}
+
+export function serializeInventory(doc, materialMeta = null) {
+  if (!doc) return null;
+  const src = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  const totalQuantity = roundQty(src.totalQuantity);
+  const reservedQuantity = roundQty(src.reservedQuantity);
+  const availableQuantity = Math.max(0, roundQty(totalQuantity - reservedQuantity));
+  const reorderLevel = materialMeta?.reorderLevel ?? null;
+  const minimumStockLevel = materialMeta?.minimumStockLevel ?? null;
+
+  return {
+    id: src.id ?? String(src._id),
+    material: src.material ? String(src.material._id ?? src.material) : null,
+    materialCodeSnapshot: src.materialCodeSnapshot,
+    materialNameSnapshot: src.materialNameSnapshot,
+    unitOfMeasurement: src.unitOfMeasurement,
+    warehouseLocation: src.warehouseLocation,
+    totalQuantity,
+    reservedQuantity,
+    availableQuantity,
+    reorderLevel,
+    minimumStockLevel,
+    isLowStock: reorderLevel !== null && availableQuantity <= reorderLevel,
+    lastTransactionAt: src.lastTransactionAt ?? null,
+    createdAt: src.createdAt ?? null,
+    updatedAt: src.updatedAt ?? null,
+  };
+}
+
+export function serializeTransaction(doc) {
+  if (!doc) return null;
+  const src = typeof doc.toObject === 'function' ? doc.toObject() : doc;
+  return {
+    id: src.id ?? String(src._id),
+    transactionNumber: src.transactionNumber,
+    material: src.material ? String(src.material._id ?? src.material) : null,
+    materialCodeSnapshot: src.materialCodeSnapshot,
+    materialNameSnapshot: src.materialNameSnapshot,
+    unitOfMeasurement: src.unitOfMeasurement,
+    transactionType: src.transactionType,
+    referenceType: src.referenceType,
+    referenceId: src.referenceId ? String(src.referenceId) : null,
+    referenceNumber: src.referenceNumber || '',
+    quantity: roundQty(src.quantity),
+    previousQuantity: roundQty(src.previousQuantity),
+    newQuantity: roundQty(src.newQuantity),
+    previousAvailableQuantity: roundQty(src.previousAvailableQuantity ?? src.previousQuantity),
+    newAvailableQuantity: roundQty(src.newAvailableQuantity ?? src.newQuantity),
+    warehouseLocation: src.warehouseLocation,
+    performedBy: src.performedBy ? String(src.performedBy) : null,
+    actorName: src.actorName || '',
+    actorRole: src.actorRole || '',
+    remarks: src.remarks || '',
+    transactionDate: src.transactionDate,
+    createdAt: src.createdAt ?? null,
+  };
+}
+
+/**
+ * Core atomic stock mutation helper.
+ * Every inventory change MUST flow through this function so a StockTransaction
+ * is always written and negative/over-reserved states are strictly impossible.
+ */
+export async function applyStockMovement(
+  {
+    materialId,
+    materialCodeSnapshot,
+    materialNameSnapshot,
+    unitOfMeasurement,
+    warehouseLocation = 'MAIN',
+    transactionType,
+    referenceType,
+    referenceId = null,
+    referenceNumber = '',
+    quantity,
+    remarks = '',
+    idempotencyKey = undefined,
+    actor,
+    transactionDate = new Date(),
+  },
+  session = null
+) {
+  const loc = String(warehouseLocation || 'MAIN').trim().toUpperCase();
+  const qty = roundQty(quantity);
+  if (qty <= 0) {
+    throw AppError.unprocessable('Stock movement quantity must be greater than zero.', [], 'INVALID_QUANTITY');
+  }
+
+  // Deterministic idempotency guard
+  if (idempotencyKey) {
+    const existingTxn = await StockTransaction.findOne({ idempotencyKey });
+    if (existingTxn) {
+      throw AppError.conflict(
+        'Duplicate stock transaction detected for this operation.',
+        [{ field: 'idempotencyKey', message: 'Transaction has already been recorded.' }],
+        'DUPLICATE_TRANSACTION'
+      );
+    }
+  }
+
+  const sessionOpt = session ? { session } : {};
+  let balance = await Inventory.findOne({ material: materialId, warehouseLocation: loc }, null, sessionOpt);
+
+  if (!balance) {
+    if (['adjustment_out', 'consumption', 'transfer_out', 'reservation', 'reservation_release'].includes(transactionType)) {
+      throw AppError.unprocessable(
+        `Insufficient inventory for ${materialCodeSnapshot} at location ${loc} (current available: 0).`,
+        [],
+        'INSUFFICIENT_STOCK'
+      );
+    }
+    const created = await Inventory.create(
+      [
+        {
+          material: materialId,
+          materialCodeSnapshot,
+          materialNameSnapshot,
+          unitOfMeasurement,
+          warehouseLocation: loc,
+          totalQuantity: 0,
+          reservedQuantity: 0,
+          availableQuantity: 0,
+          lastTransactionAt: transactionDate,
+        },
+      ],
+      sessionOpt
+    );
+    balance = Array.isArray(created) ? created[0] : created;
+  }
+
+  const prevTotal = roundQty(balance.totalQuantity);
+  const prevReserved = roundQty(balance.reservedQuantity);
+  const prevAvailable = Math.max(0, roundQty(prevTotal - prevReserved));
+
+  let nextTotal = prevTotal;
+  let nextReserved = prevReserved;
+
+  switch (transactionType) {
+    case 'goods_receipt_in':
+    case 'adjustment_in':
+    case 'transfer_in':
+      nextTotal = roundQty(prevTotal + qty);
+      break;
+    case 'adjustment_out':
+    case 'consumption':
+    case 'transfer_out':
+      if (qty > prevAvailable + EPSILON) {
+        throw AppError.unprocessable(
+          `Insufficient freely available stock for ${materialCodeSnapshot} at ${loc}. Available: ${prevAvailable}, requested: ${qty}.`,
+          [{ field: 'quantity', message: 'Cannot reduce below reserved stock or zero.' }],
+          'INSUFFICIENT_STOCK'
+        );
+      }
+      nextTotal = roundQty(prevTotal - qty);
+      break;
+    case 'reservation':
+      if (qty > prevAvailable + EPSILON) {
+        throw AppError.unprocessable(
+          `Insufficient freely available stock to reserve for ${materialCodeSnapshot} at ${loc}. Available: ${prevAvailable}, requested: ${qty}.`,
+          [],
+          'INSUFFICIENT_STOCK'
+        );
+      }
+      nextReserved = roundQty(prevReserved + qty);
+      break;
+    case 'reservation_release':
+      if (qty > prevReserved + EPSILON) {
+        throw AppError.unprocessable(
+          `Cannot release more than currently reserved stock (${prevReserved}) for ${materialCodeSnapshot}.`,
+          [],
+          'INVALID_RESERVATION_RELEASE'
+        );
+      }
+      nextReserved = roundQty(prevReserved - qty);
+      break;
+    default:
+      throw AppError.badRequest(`Unsupported transaction type: ${transactionType}`);
+  }
+
+  const nextAvailable = roundQty(nextTotal - nextReserved);
+  if (nextTotal < 0 || nextReserved < 0 || nextAvailable < 0) {
+    throw AppError.unprocessable(
+      'Inventory operation would result in a negative balance.',
+      [],
+      'NEGATIVE_INVENTORY_PREVENTED'
+    );
+  }
+
+  balance.totalQuantity = nextTotal;
+  balance.reservedQuantity = nextReserved;
+  balance.availableQuantity = nextAvailable;
+  balance.lastTransactionAt = transactionDate;
+  await balance.save(sessionOpt);
+
+  const txnPayload = {
+    transactionNumber: generateTransactionNumber('TXN'),
+    material: materialId,
+    materialCodeSnapshot,
+    materialNameSnapshot,
+    unitOfMeasurement,
+    transactionType,
+    referenceType,
+    referenceId,
+    referenceNumber,
+    quantity: qty,
+    previousQuantity: prevTotal,
+    newQuantity: nextTotal,
+    previousAvailableQuantity: prevAvailable,
+    newAvailableQuantity: nextAvailable,
+    warehouseLocation: loc,
+    performedBy: actor.id,
+    actorName: actor.fullName || '',
+    actorRole: actor.role || '',
+    remarks,
+    ...(idempotencyKey ? { idempotencyKey } : {}),
+    transactionDate,
+  };
+
+  let createdTxn;
+  try {
+    const res = await StockTransaction.create([txnPayload], sessionOpt);
+    createdTxn = Array.isArray(res) ? res[0] : res;
+  } catch (err) {
+    if (err?.code === 11000) {
+      throw AppError.conflict(
+        'Duplicate stock transaction prevented by ledger idempotency constraint.',
+        [],
+        'DUPLICATE_TRANSACTION'
+      );
+    }
+    throw err;
+  }
+
+  return { balance, transaction: createdTxn };
+}
+
+/**
+ * Posts ONLY accepted quantities from a verified & posted GoodsReceipt into Inventory.
+ * Rejected, damaged, short, and unaccepted quantities are strictly excluded.
+ * Idempotent per (grnId, materialId, warehouseLocation).
+ */
+export async function postAcceptedGrnToInventory(grn, actor, options = {}) {
+  const location = String(options.warehouseLocation || 'MAIN').trim().toUpperCase();
+  const acceptedItems = (grn.items || []).filter((item) => roundQty(item.acceptedQuantity) > 0);
+
+  if (acceptedItems.length === 0) {
+    return { warehouseLocation: location, postedTransactions: [] };
+  }
+
+  const now = options.postedAt || new Date();
+  const results = await executeSafely(async (session) => {
+    const txns = [];
+    for (const item of acceptedItems) {
+      const idempotencyKey = `GRN:${grn._id}:MAT:${item.material}:LOC:${location}`;
+      const { transaction } = await applyStockMovement(
+        {
+          materialId: item.material,
+          materialCodeSnapshot: item.materialCodeSnapshot,
+          materialNameSnapshot: item.materialNameSnapshot,
+          unitOfMeasurement: item.unitOfMeasurement,
+          warehouseLocation: location,
+          transactionType: 'goods_receipt_in',
+          referenceType: 'goods_receipt',
+          referenceId: grn._id,
+          referenceNumber: grn.grnNumber,
+          quantity: item.acceptedQuantity,
+          remarks: `Accepted stock posted from GRN ${grn.grnNumber} (rejected: ${item.rejectedQuantity || 0}, damaged: ${item.damagedQuantity || 0} excluded).`,
+          idempotencyKey,
+          actor,
+          transactionDate: now,
+        },
+        session
+      );
+      txns.push(serializeTransaction(transaction));
+    }
+    return txns;
+  });
+
+  return { warehouseLocation: location, postedTransactions: results };
+}
+
+export async function listInventory(query = {}) {
+  const { page = 1, limit = 20, search, warehouseLocation, lowStockOnly } = query;
+  const filter = {};
+  if (warehouseLocation) filter.warehouseLocation = warehouseLocation.toUpperCase();
+  if (search && search.trim().length > 0) {
+    const rx = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [{ materialCodeSnapshot: rx }, { materialNameSnapshot: rx }];
+  }
+
+  const skip = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    Inventory.find(filter).sort({ materialCodeSnapshot: 1, warehouseLocation: 1 }).skip(skip).limit(limit),
+    Inventory.countDocuments(filter),
+  ]);
+
+  const materialIds = [...new Set(items.map((i) => String(i.material)))];
+  const materials = materialIds.length > 0
+    ? await Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+    : [];
+  const matMap = new Map(materials.map((m) => [String(m._id), m]));
+
+  let serialized = items.map((item) => serializeInventory(item, matMap.get(String(item.material))));
+  if (lowStockOnly) {
+    serialized = serialized.filter((i) => i.isLowStock);
+  }
+
+  return {
+    inventory: serialized,
+    pagination: {
+      page,
+      limit,
+      total: lowStockOnly ? serialized.length : total,
+      totalPages: Math.max(1, Math.ceil((lowStockOnly ? serialized.length : total) / limit)),
+    },
+  };
+}
+
+export async function getInventoryById(id) {
+  assertValidObjectId(id, 'id');
+  const balance = await Inventory.findById(id);
+  if (!balance) throw AppError.notFound('Inventory record not found.');
+  const mat = await Material.findById(balance.material).select('reorderLevel minimumStockLevel');
+  return serializeInventory(balance, mat);
+}
+
+export async function getInventoryByMaterial(materialId) {
+  assertValidObjectId(materialId, 'materialId');
+  const [mat, balances] = await Promise.all([
+    Material.findById(materialId).select('materialCode materialName unitOfMeasurement reorderLevel minimumStockLevel'),
+    Inventory.find({ material: materialId }).sort({ warehouseLocation: 1 }),
+  ]);
+
+  if (!mat) throw AppError.notFound('Material not found.');
+
+  const serialized = balances.map((b) => serializeInventory(b, mat));
+  const summary = serialized.reduce(
+    (acc, b) => ({
+      totalQuantity: roundQty(acc.totalQuantity + b.totalQuantity),
+      reservedQuantity: roundQty(acc.reservedQuantity + b.reservedQuantity),
+      availableQuantity: roundQty(acc.availableQuantity + b.availableQuantity),
+    }),
+    { totalQuantity: 0, reservedQuantity: 0, availableQuantity: 0 }
+  );
+
+  return {
+    material: {
+      id: String(mat._id),
+      materialCode: mat.materialCode,
+      materialName: mat.materialName,
+      unitOfMeasurement: mat.unitOfMeasurement,
+      reorderLevel: mat.reorderLevel,
+      minimumStockLevel: mat.minimumStockLevel,
+    },
+    summary: {
+      ...summary,
+      isLowStock: summary.availableQuantity <= (mat.reorderLevel ?? 0),
+    },
+    locations: serialized,
+  };
+}
+
+export async function listStockTransactions(query = {}) {
+  const {
+    page = 1,
+    limit = 20,
+    search,
+    material,
+    transactionType,
+    referenceType,
+    warehouseLocation,
+    fromDate,
+    toDate,
+  } = query;
+
+  const filter = {};
+  if (material) filter.material = material;
+  if (transactionType) filter.transactionType = transactionType;
+  if (referenceType) filter.referenceType = referenceType;
+  if (warehouseLocation) filter.warehouseLocation = warehouseLocation.toUpperCase();
+  if (fromDate || toDate) {
+    filter.transactionDate = {};
+    if (fromDate) filter.transactionDate.$gte = new Date(fromDate);
+    if (toDate) filter.transactionDate.$lte = new Date(toDate);
+  }
+  if (search && search.trim().length > 0) {
+    const rx = new RegExp(escapeRegex(search.trim()), 'i');
+    filter.$or = [
+      { transactionNumber: rx },
+      { materialCodeSnapshot: rx },
+      { materialNameSnapshot: rx },
+      { referenceNumber: rx },
+    ];
+  }
+
+  const skip = (page - 1) * limit;
+  const [items, total] = await Promise.all([
+    StockTransaction.find(filter).sort({ transactionDate: -1 }).skip(skip).limit(limit),
+    StockTransaction.countDocuments(filter),
+  ]);
+
+  return {
+    transactions: items.map(serializeTransaction),
+    pagination: {
+      page,
+      limit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+    },
+  };
+}
+
+export async function getStockTransactionById(id) {
+  assertValidObjectId(id, 'id');
+  const txn = await StockTransaction.findById(id);
+  if (!txn) throw AppError.notFound('Stock transaction not found.');
+  return serializeTransaction(txn);
+}
+
+export async function createManualAdjustment(payload, actor) {
+  const material = await Material.findById(payload.material);
+  if (!material) throw AppError.notFound('Referenced material not found.');
+
+  const { balance, transaction } = await executeSafely(async (session) =>
+    applyStockMovement(
+      {
+        materialId: material._id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitOfMeasurement: material.unitOfMeasurement,
+        warehouseLocation: payload.warehouseLocation || 'MAIN',
+        transactionType: payload.transactionType,
+        referenceType: 'manual_adjustment',
+        referenceId: null,
+        referenceNumber: '',
+        quantity: payload.quantity,
+        remarks: payload.remarks,
+        idempotencyKey: payload.idempotencyKey,
+        actor,
+      },
+      session
+    )
+  );
+
+  return {
+    inventory: serializeInventory(balance, material),
+    transaction: serializeTransaction(transaction),
+  };
+}

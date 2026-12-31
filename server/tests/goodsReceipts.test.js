@@ -11,6 +11,7 @@ import { GateArrival } from '../models/GateArrival.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { GoodsReceipt } from '../models/GoodsReceipt.js';
+import * as inventoryService from '../services/inventoryService.js';
 import { AUTH_COOKIE_NAME, signAuthToken } from '../utils/jwt.js';
 
 const TEST_SECRET = 'goods-receipts-test-secret-key-32-chars-min';
@@ -374,6 +375,10 @@ describe('Goods Receipt Management APIs', () => {
     vi.spyOn(GateArrival, 'findById').mockResolvedValueOnce(f.gateArrival);
     vi.spyOn(GoodsReceipt, 'findOneAndUpdate').mockResolvedValueOnce(postedGrn);
     vi.spyOn(PurchaseOrder, 'findById').mockResolvedValueOnce(f.po);
+    vi.spyOn(inventoryService, 'postAcceptedGrnToInventory').mockResolvedValueOnce({
+      warehouseLocation: 'MAIN',
+      postedTransactions: [],
+    });
 
     const postRes = await request(app)
       .post(`/api/goods-receipts/${draftGrn._id}/post`)

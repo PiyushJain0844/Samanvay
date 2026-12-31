@@ -1,0 +1,45 @@
+import { apiClient } from './apiClient.js';
+
+export const inventoryService = {
+  async list(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const { data } = await apiClient.get('/inventory', { params: cleanParams });
+    return {
+      inventory: data.data.inventory,
+      pagination: data.meta?.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
+    };
+  },
+
+  async getById(id) {
+    const { data } = await apiClient.get(`/inventory/${id}`);
+    return data.data.inventory;
+  },
+
+  async getByMaterial(materialId) {
+    const { data } = await apiClient.get(`/inventory/material/${materialId}`);
+    return data.data;
+  },
+
+  async listTransactions(params = {}) {
+    const cleanParams = Object.fromEntries(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '')
+    );
+    const { data } = await apiClient.get('/inventory/transactions', { params: cleanParams });
+    return {
+      transactions: data.data.transactions,
+      pagination: data.meta?.pagination || { page: 1, limit: 20, total: 0, totalPages: 1 },
+    };
+  },
+
+  async getTransactionById(id) {
+    const { data } = await apiClient.get(`/inventory/transactions/${id}`);
+    return data.data.transaction;
+  },
+
+  async createAdjustment(payload) {
+    const { data } = await apiClient.post('/inventory/adjustments', payload);
+    return data.data;
+  },
+};
