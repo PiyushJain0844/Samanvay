@@ -2,6 +2,10 @@
 node_modules/
 client/node_modules/
 server/node_modules/
+e2e/node_modules/
+e2e/test-results/
+e2e/playwright-report/
+e2e/.e2e-runtime.json
 
 # Environment variables and secrets
 .env

@@ -1,0 +1,15 @@
+{
+  "name": "samanvay-e2e",
+  "version": "0.1.0",
+  "description": "End-to-end Playwright browser tests for Samanvay (React + Express + MongoDB)",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "test:headed": "playwright test --headed",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}
