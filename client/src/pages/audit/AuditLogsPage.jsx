@@ -187,15 +187,27 @@ export function AuditLogsPage() {
     >
       <div className="space-y-4">
         <Card className="p-4">
-          <div className="space-y-3">
+          <form onSubmit={handleSearchSubmit} className="space-y-3">
             <SearchFilterBar
               searchValue={searchInput}
-              onSearchChange={(e) => setSearchInput(e.target.value)}
-              onSearchSubmit={handleSearchSubmit}
+              onSearchChange={(val) => {
+                setSearchInput(val);
+                if (!val) setSearch('');
+              }}
               searchPlaceholder="Search by PO/GRN/Dispatch reference, actor, action, or description..."
-              actions={
-                <Button type="button" variant="secondary" onClick={handleResetFilters}>
-                  Reset
+              onReset={handleResetFilters}
+              hasActiveFilters={Boolean(
+                search ||
+                  moduleFilter ||
+                  eventTypeFilter ||
+                  actionFilter ||
+                  fromDate ||
+                  toDate ||
+                  sortOrder !== 'desc'
+              )}
+              filters={
+                <Button type="submit" size="sm" variant="secondary">
+                  Apply Search
                 </Button>
               }
             />
@@ -245,7 +257,7 @@ export function AuditLogsPage() {
                 />
               </div>
             </div>
-          </div>
+          </form>
         </Card>
 
         <Card className="overflow-hidden p-0">

@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Info } from 'lucide-react';
-import { Button, Input } from '../../components/ui/index.js';
 import { PUBLIC_ROUTES } from '../../utils/navigation.js';
 
 export function ForgotPasswordPage() {
@@ -16,16 +15,16 @@ export function ForgotPasswordPage() {
       <div className="flex items-start gap-2.5 rounded-control border border-blue-200 bg-blue-50/70 px-3 py-2.5 text-xs leading-5 text-blue-900">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-brand-600" aria-hidden="true" />
         <span>
-          Self-service password recovery is not implemented yet. This route is reserved as a placeholder.
+          For security and audit compliance, password resets and locked account recovery are
+          administered centrally by your Plant Administrator via User Management.
         </span>
       </div>
 
-      <form onSubmit={(e) => e.preventDefault()} className="space-y-4">
-        <Input label="Work Email" type="email" placeholder="name@company.com" disabled />
-        <Button type="submit" className="w-full" disabled>
-          Send Reset Request (Coming Later)
-        </Button>
-      </form>
+      <div className="rounded-control border border-surface-border bg-surface-subtle p-3.5 text-xs leading-5 text-ink-secondary">
+        Signed-in users can update their credentials anytime from{' '}
+        <span className="font-medium text-ink-primary">Account &amp; Password</span> in the top bar
+        menu.
+      </div>
 
       <div className="border-t border-surface-border pt-4 text-center">
         <Link

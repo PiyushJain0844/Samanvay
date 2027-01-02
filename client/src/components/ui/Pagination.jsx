@@ -6,7 +6,9 @@ export function Pagination({
   page = 1,
   totalPages = 1,
   totalItems,
+  total,
   pageSize,
+  limit,
   onPageChange,
   className,
 }) {
@@ -14,12 +16,14 @@ export function Pagination({
   const safePage = Math.min(Math.max(1, page), safeTotalPages);
   const canPrev = safePage > 1;
   const canNext = safePage < safeTotalPages;
+  const resolvedTotal = totalItems ?? total;
+  const resolvedPageSize = pageSize ?? limit;
 
   let summary = `Page ${safePage} of ${safeTotalPages}`;
-  if (typeof totalItems === 'number' && typeof pageSize === 'number') {
-    const start = totalItems === 0 ? 0 : (safePage - 1) * pageSize + 1;
-    const end = Math.min(totalItems, safePage * pageSize);
-    summary = `Showing ${start}–${end} of ${totalItems}`;
+  if (typeof resolvedTotal === 'number' && typeof resolvedPageSize === 'number') {
+    const start = resolvedTotal === 0 ? 0 : (safePage - 1) * resolvedPageSize + 1;
+    const end = Math.min(resolvedTotal, safePage * resolvedPageSize);
+    summary = `Showing ${start}–${end} of ${resolvedTotal}`;
   }
 
   return (

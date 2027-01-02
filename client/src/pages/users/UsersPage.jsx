@@ -242,15 +242,21 @@ export function UsersPage() {
     >
       <div className="space-y-4">
         <Card className="p-4">
-          <div className="space-y-3">
+          <form onSubmit={handleSearchSubmit} className="space-y-3">
             <SearchFilterBar
               searchValue={searchInput}
-              onSearchChange={(e) => setSearchInput(e.target.value)}
-              onSearchSubmit={handleSearchSubmit}
+              onSearchChange={(val) => {
+                setSearchInput(val);
+                if (!val) setSearch('');
+              }}
               searchPlaceholder="Search by full name, email, employee ID, or phone..."
-              actions={
-                <Button type="button" variant="secondary" onClick={handleResetFilters}>
-                  Reset
+              onReset={handleResetFilters}
+              hasActiveFilters={Boolean(
+                search || roleFilter || departmentFilter || statusFilter
+              )}
+              filters={
+                <Button type="submit" size="sm" variant="secondary">
+                  Apply Search
                 </Button>
               }
             />
@@ -278,7 +284,7 @@ export function UsersPage() {
                 onChange={(e) => setStatusFilter(e.target.value)}
               />
             </div>
-          </div>
+          </form>
         </Card>
 
         {statusError ? (

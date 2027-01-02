@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { SamanvayLogo } from '../components/brand/SamanvayLogo.jsx';
@@ -86,6 +87,19 @@ function NavContent({ collapsed = false, onNavigate }) {
 
 export function Sidebar() {
   const { collapsed, toggleCollapsed, mobileOpen, closeMobile } = useSidebar();
+  const closeBtnRef = useRef(null);
+
+  useEffect(() => {
+    if (!mobileOpen) return;
+    closeBtnRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        closeMobile();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [mobileOpen, closeMobile]);
 
   return (
     <>
@@ -144,6 +158,7 @@ export function Sidebar() {
             <div className="flex h-14 shrink-0 items-center justify-between border-b border-surface-border px-4">
               <SamanvayLogo />
               <button
+                ref={closeBtnRef}
                 type="button"
                 onClick={closeMobile}
                 aria-label="Close navigation menu"

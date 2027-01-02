@@ -139,11 +139,15 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
           {unreadCount > 0 ? (
             <span
               data-testid="unread-badge"
+              aria-hidden="true"
               className="absolute -right-0.5 -top-0.5 inline-flex min-w-[1.1rem] items-center justify-center rounded-full bg-red-600 px-1 py-0.5 text-[10px] font-semibold leading-none text-white"
             >
               {unreadCount > 99 ? '99+' : unreadCount}
             </span>
           ) : null}
+          <span className="sr-only" aria-live="polite">
+            {unreadCount} unread notifications
+          </span>
         </span>
       }
     >
@@ -184,20 +188,15 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
               items.map((item) => (
                 <div
                   key={item.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => handleOpenNotification(item, close)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      handleOpenNotification(item, close);
-                    }
-                  }}
-                  className={`flex cursor-pointer items-start justify-between gap-2.5 px-3.5 py-2.5 text-left transition-colors hover:bg-surface-subtle ${
+                  className={`flex items-start justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-surface-subtle ${
                     item.isRead ? 'bg-white' : 'bg-brand-50/40'
                   }`}
                 >
-                  <div className="min-w-0 flex-1 space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => handleOpenNotification(item, close)}
+                    className="min-w-0 flex-1 space-y-1 text-left focus-visible:outline-none"
+                  >
                     <div className="flex items-center gap-1.5">
                       {!item.isRead ? (
                         <span
@@ -205,9 +204,9 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
                           className="h-2 w-2 shrink-0 rounded-full bg-brand-600"
                         />
                       ) : null}
-                      <p className="truncate text-xs font-semibold text-ink-primary">
+                      <span className="block truncate text-xs font-semibold text-ink-primary">
                         {item.title}
-                      </p>
+                      </span>
                     </div>
                     <p className="line-clamp-2 text-xs text-ink-secondary">{item.message}</p>
                     <div className="flex items-center gap-2 pt-0.5">
@@ -216,8 +215,8 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
                         {formatRelativeTime(item.createdAt)}
                       </span>
                     </div>
-                  </div>
-                  <div className="flex shrink-0 flex-col items-end gap-1">
+                  </button>
+                  <div className="flex shrink-0 flex-col items-end gap-1 pt-0.5">
                     {!item.isRead ? (
                       <button
                         type="button"
@@ -229,7 +228,7 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
                         <Check className="h-3.5 w-3.5" />
                       </button>
                     ) : null}
-                    <ArrowUpRight className="h-3.5 w-3.5 text-ink-muted" />
+                    <ArrowUpRight className="h-3.5 w-3.5 text-ink-muted" aria-hidden="true" />
                   </div>
                 </div>
               ))

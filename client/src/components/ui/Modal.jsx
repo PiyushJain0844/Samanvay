@@ -1,6 +1,9 @@
-import { useEffect, useId } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import { X } from 'lucide-react';
 import { cn } from '../../utils/cn.js';
+
+const FOCUSABLE_SELECTOR =
+  'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 const SIZE_CLASSES = {
   sm: 'max-w-md',
@@ -21,13 +24,38 @@ export function Modal({
 }) {
   const titleId = useId();
   const descriptionId = useId();
+  const panelRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   useEffect(() => {
     if (!open) return;
 
+    previousFocusRef.current = document.activeElement;
+    const panelEl = panelRef.current;
+    if (panelEl) {
+      const focusables = panelEl.querySelectorAll(FOCUSABLE_SELECTOR);
+      if (focusables.length > 0 && !panelEl.contains(document.activeElement)) {
+        focusables[0].focus();
+      }
+    }
+
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         onClose?.();
+        return;
+      }
+      if (event.key === 'Tab' && panelRef.current) {
+        const focusables = Array.from(panelRef.current.querySelectorAll(FOCUSABLE_SELECTOR));
+        if (focusables.length === 0) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
 
@@ -38,6 +66,9 @@ export function Modal({
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener('keydown', handleKeyDown);
+      if (previousFocusRef.current && typeof previousFocusRef.current.focus === 'function') {
+        previousFocusRef.current.focus();
+      }
     };
   }, [open, onClose]);
 
@@ -45,7 +76,7 @@ export function Modal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4"
       role="dialog"
       aria-modal="true"
       aria-labelledby={title ? titleId : undefined}
@@ -57,8 +88,9 @@ export function Modal({
         aria-hidden="true"
       />
       <div
+        ref={panelRef}
         className={cn(
-          'relative z-10 flex w-full max-h-[90vh] flex-col rounded-panel border border-surface-border bg-white shadow-modal',
+          'relative z-10 flex w-full max-w-[calc(100vw-1.5rem)] max-h-[90vh] flex-col overflow-hidden rounded-panel border border-surface-border bg-white shadow-modal',
           SIZE_CLASSES[size] || SIZE_CLASSES.md
         )}
       >

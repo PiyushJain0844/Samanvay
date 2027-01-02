@@ -2,7 +2,13 @@ import { useRef, useState, useEffect } from 'react';
 import { useClickOutside } from '../../hooks/useClickOutside.js';
 import { cn } from '../../utils/cn.js';
 
-export function DropdownMenu({ trigger, align = 'right', className, children }) {
+export function DropdownMenu({
+  trigger,
+  align = 'right',
+  className,
+  menuClassName,
+  children,
+}) {
   const [open, setOpen] = useState(false);
   const containerRef = useRef(null);
 
@@ -35,7 +41,7 @@ export function DropdownMenu({ trigger, align = 'right', className, children }) 
         tabIndex={0}
         aria-haspopup="menu"
         aria-expanded={open}
-        className="inline-flex cursor-pointer items-center rounded-control"
+        className="inline-flex cursor-pointer items-center rounded-control focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-600 focus-visible:ring-offset-1"
       >
         {trigger}
       </div>
@@ -44,8 +50,9 @@ export function DropdownMenu({ trigger, align = 'right', className, children }) 
         <div
           role="menu"
           className={cn(
-            'absolute z-40 mt-2 min-w-[200px] rounded-panel border border-surface-border bg-white py-1 shadow-popover',
+            'absolute z-40 mt-2 min-w-[200px] max-w-[calc(100vw-1.5rem)] rounded-panel border border-surface-border bg-white py-1 shadow-popover',
             align === 'right' ? 'right-0' : 'left-0',
+            menuClassName,
             className
           )}
         >
