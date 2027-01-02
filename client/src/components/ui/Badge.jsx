@@ -89,6 +89,13 @@ const STATUS_MAP = {
   BLOCKED: { label: 'Blocked', variant: 'danger' },
   LOCKED: { label: 'Locked', variant: 'danger' },
   DISCONNECTED: { label: 'Disconnected', variant: 'danger' },
+
+  ADMIN: { label: 'Admin', variant: 'danger' },
+  PURCHASE_MANAGER: { label: 'Purchase Manager', variant: 'info' },
+  GATE_STAFF: { label: 'Gate Staff', variant: 'warning' },
+  WAREHOUSE_STAFF: { label: 'Warehouse Staff', variant: 'success' },
+  PRODUCTION_MANAGER: { label: 'Production Manager', variant: 'info' },
+  PLANT_MANAGER: { label: 'Plant Manager', variant: 'neutral' },
 };
 
 export function StatusBadge({ status, variant, label, dot = true, className }) {

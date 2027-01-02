@@ -32,6 +32,7 @@ import { AnalyticsPage } from '../pages/analytics/AnalyticsPage.jsx';
 import { ReportsExportPage } from '../pages/analytics/ReportsExportPage.jsx';
 import { NotificationsPage } from '../pages/notifications/NotificationsPage.jsx';
 import { AuditLogsPage } from '../pages/audit/AuditLogsPage.jsx';
+import { UsersPage } from '../pages/users/UsersPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -133,10 +134,7 @@ export function renderProtectedRoutes() {
           <Route path="/audit-logs" element={<AuditLogsPage />} />
         </Route>
         <Route element={<ProtectedRouteGuard allowedRoles={['admin']} />}>
-          <Route
-            path="/users"
-            element={<ModulePlaceholderPage item={moduleByKey.users} />}
-          />
+          <Route path="/users" element={<UsersPage />} />
         </Route>
 
         {/* 404 fallback */}

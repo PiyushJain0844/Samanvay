@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import { env } from './config/env.js';
 import healthRoutes from './routes/healthRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import userRoutes from './routes/userRoutes.js';
 import supplierRoutes from './routes/supplierRoutes.js';
 import materialRoutes from './routes/materialRoutes.js';
 import purchaseOrderRoutes from './routes/purchaseOrderRoutes.js';
@@ -69,6 +70,7 @@ export function createApp() {
   // Health, Auth & Module endpoints (/api/* and versioned /api/v1/*)
   app.use('/api/health', healthRoutes);
   app.use('/api/auth', authRoutes);
+  app.use('/api/users', userRoutes);
   app.use('/api/suppliers', supplierRoutes);
   app.use('/api/materials', materialRoutes);
   app.use('/api/purchase-orders', purchaseOrderRoutes);
