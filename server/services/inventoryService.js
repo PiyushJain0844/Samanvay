@@ -9,6 +9,7 @@ import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
+import { syncImpactedReadinessForMaterials } from './workflowSyncService.js';
 
 const EPSILON = 0.0001;
 
@@ -344,6 +345,9 @@ export async function applyStockMovement(
     await recordAuditLog(auditEntry, { session });
   } else {
     await safeRecordAuditLog(auditEntry);
+    if (['adjustment_in', 'adjustment_out', 'transfer_in', 'transfer_out', 'reservation_release'].includes(transactionType)) {
+      await syncImpactedReadinessForMaterials([materialId], actor, { requireConnectedDb: true });
+    }
   }
 
   if (nextAvailable < prevAvailable || nextAvailable <= 0) {

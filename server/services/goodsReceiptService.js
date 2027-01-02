@@ -3,6 +3,7 @@ import { GateArrival } from '../models/GateArrival.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { postAcceptedGrnToInventory } from './inventoryService.js';
+import { syncImpactedReadinessForMaterials } from './workflowSyncService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -567,6 +568,14 @@ export async function postGoodsReceipt(id, payload, actor) {
   const inventoryResult = await postAcceptedGrnToInventory(posted, actor, {
     warehouseLocation: payload?.warehouseLocation || 'MAIN',
     postedAt: now,
+  });
+
+  // Reactively re-evaluate Production Readiness & sync Material Shortages for accepted materials
+  const acceptedMaterialIds = (posted.items || [])
+    .filter((i) => roundQty(i.acceptedQuantity) > 0)
+    .map((i) => i.material);
+  await syncImpactedReadinessForMaterials(acceptedMaterialIds, actor, {
+    requireConnectedDb: true,
   });
 
   await safeRecordAuditLog({

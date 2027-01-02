@@ -26,6 +26,7 @@ import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatDate } from '../../utils/purchaseOrders.js';
 import { formatRoleLabel } from '../../utils/roles.js';
+import { WorkflowStepper } from '../../components/workflow/WorkflowStepper.jsx';
 
 export function ProductionRequirementDetailPage() {
   const { id } = useParams();
@@ -96,6 +97,15 @@ export function ProductionRequirementDetailPage() {
     );
   }
 
+  const status = requirement.status;
+  const isApprovedOrLater = [
+    'approved',
+    'material_pending',
+    'ready_for_production',
+    'in_progress',
+    'completed',
+  ].includes(status);
+
   return (
     <PageContainer
       title={`Requirement ${requirement.requirementNumber}`}
@@ -104,6 +114,9 @@ export function ProductionRequirementDetailPage() {
       actions={
         <>
           <Link to="/production"><Button variant="secondary" size="sm" leftIcon={ArrowLeft}>Requirements</Button></Link>
+          <Link to="/production/readiness"><Button variant="secondary" size="sm">Readiness</Button></Link>
+          <Link to="/production/shortages"><Button variant="secondary" size="sm">Shortages</Button></Link>
+          <Link to="/inventory/reservations"><Button variant="secondary" size="sm">Reservations</Button></Link>
           {canSubmit && requirement.status === 'draft' && (
             <Button size="sm" leftIcon={Send} onClick={() => setConfirmMode('submit')}>
               Submit for Approval
@@ -118,6 +131,50 @@ export function ProductionRequirementDetailPage() {
       }
     >
       <div className="space-y-6">
+        <WorkflowStepper
+          className="lg:grid-cols-4"
+          steps={[
+            {
+              key: 'draft',
+              label: 'Requirement Draft',
+              state: status === 'draft' ? 'active' : 'completed',
+            },
+            {
+              key: 'approved',
+              label: 'Approved',
+              state:
+                status === 'draft'
+                  ? 'upcoming'
+                  : status === 'submitted'
+                    ? 'active'
+                    : status === 'cancelled'
+                      ? 'rejected'
+                      : 'completed',
+            },
+            {
+              key: 'readiness',
+              label: 'Readiness & Stock',
+              state:
+                status === 'ready_for_production' || status === 'completed'
+                  ? 'completed'
+                  : isApprovedOrLater
+                    ? 'active'
+                    : 'upcoming',
+              to: '/production/readiness',
+            },
+            {
+              key: 'shortages',
+              label: status === 'material_pending' ? 'Material Shortage' : 'Ready / Allocated',
+              state:
+                status === 'material_pending'
+                  ? 'rejected'
+                  : status === 'ready_for_production' || status === 'completed'
+                    ? 'completed'
+                    : 'upcoming',
+              to: status === 'material_pending' ? '/production/shortages' : '/inventory/reservations',
+            },
+          ]}
+        />
         {actionError && (
           <div role="alert" className="flex items-start gap-2 rounded-control border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />

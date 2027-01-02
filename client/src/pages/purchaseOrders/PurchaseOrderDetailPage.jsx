@@ -38,6 +38,7 @@ import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatRoleLabel } from '../../utils/roles.js';
 import { PO_LIFECYCLE_STEPS, formatCurrency, formatDate } from '../../utils/purchaseOrders.js';
+import { Truck } from 'lucide-react';
 
 export function PurchaseOrderDetailPage() {
   const { id } = useParams();
@@ -164,6 +165,14 @@ export function PurchaseOrderDetailPage() {
               Purchase Orders
             </Button>
           </Link>
+          {canManage &&
+            ['approved', 'partially_dispatched', 'partially_received'].includes(po.status) && (
+              <Link to="/dispatches/new">
+                <Button variant="secondary" size="sm" leftIcon={Truck}>
+                  Record Dispatch
+                </Button>
+              </Link>
+            )}
           {canManage && ['draft', 'rejected'].includes(po.status) && (
             <Button
               size="sm"

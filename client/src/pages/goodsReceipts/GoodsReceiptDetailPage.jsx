@@ -34,6 +34,7 @@ import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatDate } from '../../utils/purchaseOrders.js';
 import { formatRoleLabel } from '../../utils/roles.js';
+import { WorkflowStepper } from '../../components/workflow/WorkflowStepper.jsx';
 
 export function GoodsReceiptDetailPage() {
   const { id } = useParams();
@@ -124,6 +125,18 @@ export function GoodsReceiptDetailPage() {
               Goods Receipts
             </Button>
           </Link>
+          <Link to="/goods-receipts/quality">
+            <Button variant="secondary" size="sm">
+              Quality Inspections
+            </Button>
+          </Link>
+          {grn.receiptStatus === 'posted' && (
+            <Link to="/inventory">
+              <Button variant="secondary" size="sm">
+                View Inventory
+              </Button>
+            </Link>
+          )}
           {canPost && isPostable && (
             <Button size="sm" leftIcon={Send} onClick={() => setPostOpen(true)}>
               Post GRN
@@ -139,6 +152,40 @@ export function GoodsReceiptDetailPage() {
             Distinction check: <span className="font-semibold">Physically received</span> counts everything unloaded at the dock. Only <span className="font-semibold">accepted quantities</span> from a posted GRN are eligible for inventory posting; rejected, damaged, short, and excess quantities remain isolated.
           </p>
         </div>
+
+        <WorkflowStepper
+          className="lg:grid-cols-4"
+          steps={[
+            {
+              key: 'gate',
+              label: 'Gate Verified',
+              state: 'completed',
+              to: grn.gateArrival ? `/gate-arrivals/${grn.gateArrival}` : '/gate-arrivals',
+            },
+            {
+              key: 'prepared',
+              label: 'GRN Prepared',
+              state: 'completed',
+            },
+            {
+              key: 'inspection',
+              label: 'Quality Inspection',
+              state:
+                grn.receiptStatus === 'posted'
+                  ? 'completed'
+                  : grn.receiptStatus === 'cancelled'
+                    ? 'rejected'
+                    : 'active',
+              to: '/goods-receipts/quality',
+            },
+            {
+              key: 'inventory',
+              label: 'Accepted Inventory',
+              state: grn.receiptStatus === 'posted' ? 'completed' : 'upcoming',
+              to: grn.receiptStatus === 'posted' ? '/inventory' : undefined,
+            },
+          ]}
+        />
 
         {actionError && (
           <div

@@ -26,6 +26,7 @@ import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatRoleLabel } from '../../utils/roles.js';
 import { formatDate } from '../../utils/purchaseOrders.js';
+import { WorkflowStepper } from '../../components/workflow/WorkflowStepper.jsx';
 
 export function DispatchDetailPage() {
   const { id } = useParams();
@@ -95,6 +96,45 @@ export function DispatchDetailPage() {
     );
   }
 
+  const isGateOrAdmin = hasRole('admin', 'gate_staff');
+  const status = dispatch.dispatchStatus;
+  const dispatchSteps = [
+    {
+      key: 'po',
+      label: 'PO Approved',
+      state: 'completed',
+      to: dispatch.purchaseOrder ? `/purchase-orders/${dispatch.purchaseOrder}` : '/purchase-orders',
+    },
+    {
+      key: 'prepared',
+      label: 'Dispatch Prepared',
+      state: status === 'prepared' ? 'active' : status === 'cancelled' ? 'rejected' : 'completed',
+    },
+    {
+      key: 'in_transit',
+      label: status === 'delayed' ? 'In Transit (Delayed)' : 'In Transit',
+      state:
+        ['in_transit', 'delayed'].includes(status)
+          ? 'active'
+          : ['arrived_at_gate', 'completed'].includes(status)
+            ? 'completed'
+            : status === 'cancelled'
+              ? 'rejected'
+              : 'upcoming',
+    },
+    {
+      key: 'arrived_at_gate',
+      label: 'Gate Arrival',
+      state:
+        status === 'arrived_at_gate'
+          ? 'active'
+          : status === 'completed'
+            ? 'completed'
+            : 'upcoming',
+      to: '/gate-arrivals',
+    },
+  ];
+
   return (
     <PageContainer
       title={dispatch.dispatchNumber}
@@ -107,6 +147,20 @@ export function DispatchDetailPage() {
               Dispatches
             </Button>
           </Link>
+          {dispatch.purchaseOrder && (
+            <Link to={`/purchase-orders/${dispatch.purchaseOrder}`}>
+              <Button variant="secondary" size="sm">
+                View PO {dispatch.poNumberSnapshot}
+              </Button>
+            </Link>
+          )}
+          {isGateOrAdmin && ['prepared', 'in_transit', 'delayed'].includes(status) && (
+            <Link to="/gate-arrivals">
+              <Button variant="secondary" size="sm">
+                Gate Arrivals
+              </Button>
+            </Link>
+          )}
           {canManage && ['prepared', 'delayed'].includes(dispatch.dispatchStatus) && (
             <Button size="sm" leftIcon={Truck} onClick={() => setTransitOpen(true)}>
               Mark In Transit
@@ -119,9 +173,11 @@ export function DispatchDetailPage() {
         <div className="flex items-start gap-2.5 rounded-panel border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs leading-5 text-blue-900">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
           <p>
-            Dispatches track incoming shipments only and do <span className="font-semibold">not</span> add stock to available inventory.
+            Dispatches track incoming shipments only and do <span className="font-semibold">not</span> add stock to available inventory. Vehicle arrival must be registered and verified at the plant gate before creating a Goods Receipt.
           </p>
         </div>
+
+        <WorkflowStepper steps={dispatchSteps} className="lg:grid-cols-4" />
 
         <Card>
           <CardHeader>
@@ -129,8 +185,22 @@ export function DispatchDetailPage() {
           </CardHeader>
           <CardContent>
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Purchase Order</dt>
+                <dd className="mt-0.5 font-medium text-ink-primary">
+                  {dispatch.purchaseOrder ? (
+                    <Link
+                      to={`/purchase-orders/${dispatch.purchaseOrder}`}
+                      className="font-mono text-brand-600 hover:underline"
+                    >
+                      {dispatch.poNumberSnapshot}
+                    </Link>
+                  ) : (
+                    dispatch.poNumberSnapshot
+                  )}
+                </dd>
+              </div>
               {[
-                ['Purchase Order', dispatch.poNumberSnapshot],
                 ['Supplier', `${dispatch.supplierNameSnapshot} (${dispatch.supplierCodeSnapshot})`],
                 ['Vehicle Number', dispatch.vehicleNumber],
                 ['Transporter', dispatch.transporterName || '—'],

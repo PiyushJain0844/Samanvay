@@ -32,6 +32,7 @@ import { gateArrivalService } from '../../services/gateArrivalService.js';
 import { extractApiError } from '../../services/apiClient.js';
 import { useAuth } from '../../hooks/useAuth.js';
 import { formatRoleLabel } from '../../utils/roles.js';
+import { WorkflowStepper } from '../../components/workflow/WorkflowStepper.jsx';
 
 const DISCREPANCY_TYPE_OPTIONS = [
   { value: 'missing_document', label: 'Missing Document' },
@@ -264,7 +265,42 @@ export function GateArrivalDetailPage() {
   const isLocked = ['forwarded_to_warehouse', 'sent_to_warehouse', 'completed'].includes(
     arrival.status
   );
+  const canCreateGrn = hasRole('admin', 'warehouse_staff');
   const formDisabled = !canVerify || isLocked;
+
+  const isRejectedGate =
+    arrival.verificationStatus === 'rejected' || arrival.arrivalStatus === 'rejected_at_gate';
+  const isForwarded =
+    arrival.status === 'forwarded_to_warehouse' || arrival.arrivalStatus === 'sent_to_warehouse';
+
+  const gateSteps = [
+    {
+      key: 'dispatch',
+      label: 'Dispatched',
+      state: 'completed',
+      to: arrival.dispatch ? `/dispatches/${arrival.dispatch}` : '/dispatches',
+    },
+    {
+      key: 'arrived',
+      label: 'Gate Arrived',
+      state: 'completed',
+    },
+    {
+      key: 'verified',
+      label: 'Gate Verification',
+      state: isRejectedGate
+        ? 'rejected'
+        : arrival.verificationStatus === 'verified'
+          ? 'completed'
+          : 'active',
+    },
+    {
+      key: 'warehouse',
+      label: 'Warehouse GRN',
+      state: isForwarded ? 'active' : isRejectedGate ? 'rejected' : 'upcoming',
+      to: isForwarded ? '/goods-receipts/new' : undefined,
+    },
+  ];
 
   return (
     <PageContainer
@@ -283,6 +319,13 @@ export function GateArrivalDetailPage() {
               Forward to Warehouse
             </Button>
           )}
+          {canCreateGrn && isForwarded && (
+            <Link to="/goods-receipts/new">
+              <Button size="sm" leftIcon={Send}>
+                Prepare Goods Receipt
+              </Button>
+            </Link>
+          )}
         </>
       }
     >
@@ -290,9 +333,11 @@ export function GateArrivalDetailPage() {
         <div className="flex items-start gap-2.5 rounded-panel border border-blue-200 bg-blue-50/70 px-4 py-2.5 text-xs leading-5 text-blue-900">
           <Info className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" aria-hidden="true" />
           <p>
-            Gate verification confirms physical vehicle arrival and paperwork only. It <span className="font-semibold">does not accept materials or increase inventory</span>.
+            Gate verification confirms physical vehicle arrival and paperwork only. It <span className="font-semibold">does not accept materials or increase inventory</span>. {!isForwarded && !isRejectedGate ? 'Goods Receipts remain blocked until verification passes and the arrival is forwarded to warehouse.' : ''}
           </p>
         </div>
+
+        <WorkflowStepper steps={gateSteps} className="lg:grid-cols-4" />
 
         {formError && (
           <div
@@ -321,11 +366,45 @@ export function GateArrivalDetailPage() {
           </CardHeader>
           <CardContent className="space-y-4">
             <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-sm">
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Vehicle Number</dt>
+                <dd className="mt-0.5 font-medium text-ink-primary">{arrival.vehicleNumber}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Supplier</dt>
+                <dd className="mt-0.5 font-medium text-ink-primary">{arrival.supplierNameSnapshot}</dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">Dispatch Ref</dt>
+                <dd className="mt-0.5 font-medium text-ink-primary">
+                  {arrival.dispatch ? (
+                    <Link
+                      to={`/dispatches/${arrival.dispatch}`}
+                      className="font-mono text-brand-600 hover:underline"
+                    >
+                      {arrival.dispatchNumberSnapshot || 'View Dispatch'}
+                    </Link>
+                  ) : (
+                    arrival.dispatchNumberSnapshot || '—'
+                  )}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-medium text-ink-muted">PO Ref</dt>
+                <dd className="mt-0.5 font-medium text-ink-primary">
+                  {arrival.purchaseOrder ? (
+                    <Link
+                      to={`/purchase-orders/${arrival.purchaseOrder}`}
+                      className="font-mono text-brand-600 hover:underline"
+                    >
+                      {arrival.poNumberSnapshot}
+                    </Link>
+                  ) : (
+                    arrival.poNumberSnapshot
+                  )}
+                </dd>
+              </div>
               {[
-                ['Vehicle Number', arrival.vehicleNumber],
-                ['Supplier', arrival.supplierNameSnapshot],
-                ['Dispatch Ref', arrival.dispatchNumberSnapshot || '—'],
-                ['PO Ref', arrival.poNumberSnapshot],
                 ['Driver', arrival.driverName || '—'],
                 ['Driver Phone', arrival.driverPhone || '—'],
                 ['Arrival Time', arrival.arrivalTime ? new Date(arrival.arrivalTime).toLocaleString() : '—'],
