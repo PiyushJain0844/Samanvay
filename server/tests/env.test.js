@@ -12,6 +12,8 @@ describe('validateEnv', () => {
     expect(cfg.MONGODB_URI).toBe('');
     expect(cfg.JWT_EXPIRES_IN).toBe('15m');
     expect(cfg.COOKIE_SECURE).toBe(false);
+    expect(cfg.COOKIE_SAME_SITE).toBe('strict');
+    expect(cfg.TRUST_PROXY).toBe(0);
   });
 
   it('accepts primary env variable names and comma-separated CLIENT_URL', () => {
@@ -30,6 +32,8 @@ describe('validateEnv', () => {
       'https://admin.samanvay.local',
     ]);
     expect(cfg.COOKIE_SECURE).toBe(true);
+    expect(cfg.COOKIE_SAME_SITE).toBe('none');
+    expect(cfg.TRUST_PROXY).toBe(1);
     expect(cfg.JWT_EXPIRES_IN).toBe('30m');
   });
 

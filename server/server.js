@@ -19,7 +19,7 @@ async function startServer() {
   }
 
   const server = app.listen(env.PORT, () => {
-    console.log(`Samanvay server listening on http://localhost:${env.PORT} (${env.NODE_ENV})`);
+    console.log(`Samanvay server listening on port ${env.PORT} (${env.NODE_ENV})`);
   });
 
   let shuttingDown = false;

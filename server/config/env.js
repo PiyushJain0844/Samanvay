@@ -20,11 +20,12 @@ const rawEnvSchema = z.object({
   JWT_REFRESH_SECRET: z.string().optional(),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
-  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).optional(),
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .optional()
     .transform((v) => v === 'true'),
+  COOKIE_SAME_SITE: z.enum(['strict', 'lax', 'none']).optional(),
 });
 
 export function validateEnv(sourceEnv = process.env) {
@@ -70,6 +71,19 @@ export function validateEnv(sourceEnv = process.env) {
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+  const cookieSameSite =
+    data.COOKIE_SAME_SITE ?? (data.NODE_ENV === 'production' ? 'none' : 'strict');
+  const cookieSecure =
+    data.NODE_ENV === 'production' || cookieSameSite === 'none'
+      ? true
+      : Boolean(data.COOKIE_SECURE);
+  const trustProxy =
+    data.TRUST_PROXY !== undefined
+      ? data.TRUST_PROXY
+      : data.NODE_ENV === 'production'
+        ? 1
+        : 0;
+
   return {
     NODE_ENV: data.NODE_ENV,
     PORT: data.PORT,
@@ -84,8 +98,9 @@ export function validateEnv(sourceEnv = process.env) {
     JWT_REFRESH_SECRET: (data.JWT_REFRESH_SECRET || '').trim(),
     JWT_REFRESH_EXPIRES_IN: data.JWT_REFRESH_EXPIRES_IN,
     BCRYPT_SALT_ROUNDS: data.BCRYPT_SALT_ROUNDS,
-    TRUST_PROXY: data.TRUST_PROXY,
-    COOKIE_SECURE: data.NODE_ENV === 'production' ? true : Boolean(data.COOKIE_SECURE),
+    TRUST_PROXY: trustProxy,
+    COOKIE_SECURE: cookieSecure,
+    COOKIE_SAME_SITE: cookieSameSite,
   };
 }
 

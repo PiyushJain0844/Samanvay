@@ -54,7 +54,9 @@ export function createApp() {
           frameAncestors: ["'none'"],
         },
       },
-      crossOriginResourcePolicy: { policy: 'same-site' },
+      crossOriginResourcePolicy: {
+        policy: env.NODE_ENV === 'production' ? 'cross-origin' : 'same-site',
+      },
       referrerPolicy: { policy: 'no-referrer' },
     })
   );

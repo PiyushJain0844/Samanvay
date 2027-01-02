@@ -116,7 +116,7 @@ Samanvay/
 | `npm test` | Run Vitest + React Testing Library test suite |
 | `npm run test:watch` | Run Vitest in watch mode |
 
-## Architecture Documentation
+## Architecture & Operations Documentation
 
 - [Project Overview](docs/PROJECT_OVERVIEW.md)
 - [Requirements & Business Rules](docs/REQUIREMENTS.md)
@@ -125,3 +125,6 @@ Samanvay/
 - [User Roles & Permissions](docs/USER_ROLES_AND_PERMISSIONS.md)
 - [Business Workflows](docs/BUSINESS_WORKFLOW.md)
 - [API Design](docs/API_DESIGN.md)
+- [Performance Optimization](docs/PERFORMANCE_OPTIMIZATION.md)
+- [Responsive & Browser Testing](docs/RESPONSIVE_AND_BROWSER_TESTING.md)
+- [Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
