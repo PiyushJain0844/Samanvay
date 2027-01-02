@@ -3,7 +3,7 @@ import { PurchaseOrderEvent } from '../models/PurchaseOrderEvent.js';
 import { assertSupplierActiveForPurchaseOrder } from './supplierService.js';
 import { assertMaterialActiveForPurchaseOrder } from './materialService.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId, applyLean } from '../utils/dbHelpers.js';
+import { assertValidObjectId, applyLean, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -301,15 +301,9 @@ export async function listPurchaseOrders(query = {}, { includePricing = true } =
     sortOrder = 'desc',
   } = query;
 
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('orderDate', fromDate, toDate) };
   if (status) filter.status = status;
   if (supplierId) filter.supplier = supplierId;
-
-  if (fromDate || toDate) {
-    filter.orderDate = {};
-    if (fromDate) filter.orderDate.$gte = new Date(fromDate);
-    if (toDate) filter.orderDate.$lte = new Date(toDate);
-  }
 
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');

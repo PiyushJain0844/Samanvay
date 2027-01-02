@@ -94,3 +94,23 @@ export async function withTransaction(fn) {
 export function applyLean(query) {
   return query && typeof query.lean === 'function' ? query.lean() : query;
 }
+
+/**
+ * Builds an inclusive MongoDB date-range filter object for `[field]`.
+ * Date-only `toDate` values (`YYYY-MM-DD`) are normalized to end-of-day UTC
+ * (`23:59:59.999Z`) so records on the selected end date are included.
+ */
+export function buildDateRangeFilter(field, fromDate, toDate) {
+  const range = {};
+  if (fromDate && !Number.isNaN(Date.parse(fromDate))) {
+    range.$gte = new Date(fromDate);
+  }
+  if (toDate && !Number.isNaN(Date.parse(toDate))) {
+    const end = new Date(toDate);
+    if (typeof toDate === 'string' && toDate.trim().length <= 10) {
+      end.setUTCHours(23, 59, 59, 999);
+    }
+    range.$lte = end;
+  }
+  return Object.keys(range).length > 0 ? { [field]: range } : {};
+}

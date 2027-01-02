@@ -1,7 +1,7 @@
 import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { Material } from '../models/Material.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
@@ -146,14 +146,9 @@ export async function createRequirement(payload, actor) {
 
 export async function listRequirements(query = {}) {
   const { page = 1, limit = 20, search, status, priority, fromDate, toDate } = query;
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('plannedStartDate', fromDate, toDate) };
   if (status) filter.status = status;
   if (priority) filter.priority = priority;
-  if (fromDate || toDate) {
-    filter.plannedStartDate = {};
-    if (fromDate) filter.plannedStartDate.$gte = new Date(fromDate);
-    if (toDate) filter.plannedStartDate.$lte = new Date(toDate);
-  }
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [

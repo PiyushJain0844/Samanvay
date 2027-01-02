@@ -12,19 +12,12 @@ import { MaterialShortage } from '../models/MaterialShortage.js';
 import { evaluateAllReadiness } from './productionReadinessService.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
-import { applyLean } from '../utils/dbHelpers.js';
+import { applyLean, buildDateRangeFilter as buildDateFilter } from '../utils/dbHelpers.js';
 
 export const MAX_EXPORT_ROWS = 1000;
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-function buildDateFilter(field, fromDate, toDate) {
-  const range = {};
-  if (fromDate && !Number.isNaN(Date.parse(fromDate))) range.$gte = new Date(fromDate);
-  if (toDate && !Number.isNaN(Date.parse(toDate))) range.$lte = new Date(toDate);
-  return Object.keys(range).length > 0 ? { [field]: range } : {};
 }
 
 /**

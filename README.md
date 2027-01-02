@@ -317,6 +317,7 @@ Samanvay/
 - [Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
 - [Demonstration & Evaluation Guide](docs/DEMO_GUIDE.md)
 - [CI Pipeline](docs/CI_PIPELINE.md)
+- [Final QA Report](docs/FINAL_QA_REPORT.md)
 
 ---
 

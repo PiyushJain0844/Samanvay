@@ -31,9 +31,7 @@ export const NAVIGATION_GROUPS = [
         path: '/dashboard',
         icon: LayoutDashboard,
         description:
-          'Unified operational overview, core material tracking flow, and platform foundation preview.',
-        plannedStage: 'Live operational KPIs activate as backend modules connect.',
-        actionLabel: 'Quick Action',
+          'Role-scoped operational overview, KPIs, distribution charts, and recent activity feed.',
       },
     ],
   },
@@ -48,8 +46,6 @@ export const NAVIGATION_GROUPS = [
         icon: Building2,
         description:
           'Manage verified vendor records, lead times, contacts, and active procurement eligibility.',
-        plannedStage: 'Planned with Master Data module.',
-        actionLabel: 'Add Supplier',
         allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'plant_manager'],
         requiredPermissions: ['suppliers:read'],
       },
@@ -60,8 +56,6 @@ export const NAVIGATION_GROUPS = [
         icon: Package,
         description:
           'Standardise raw materials, components, SKUs, units of measure, and reorder thresholds.',
-        plannedStage: 'Planned with Master Data module.',
-        actionLabel: 'Add Material',
         allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
         requiredPermissions: ['materials:read'],
       },
@@ -78,8 +72,6 @@ export const NAVIGATION_GROUPS = [
         icon: FileText,
         description:
           'Issue and track procurement commitments without prematurely increasing available inventory.',
-        plannedStage: 'Planned with Procurement module.',
-        actionLabel: 'Create PO',
         allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
         requiredPermissions: ['purchase_orders:read'],
       },
@@ -90,8 +82,6 @@ export const NAVIGATION_GROUPS = [
         icon: Truck,
         description:
           'Track supplier shipments, transporter details, vehicle numbers, and expected arrival dates.',
-        plannedStage: 'Planned with Inbound Tracking module.',
-        actionLabel: 'Record Dispatch',
         allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'production_manager', 'plant_manager'],
         requiredPermissions: ['dispatches:read'],
       },
@@ -101,9 +91,7 @@ export const NAVIGATION_GROUPS = [
         path: '/gate-arrivals',
         icon: ShieldCheck,
         description:
-          'Record physical vehicle arrivals, security seal verification, dock assignments, and exits.',
-        plannedStage: 'Planned with Gate Security module.',
-        actionLabel: 'Log Gate Entry',
+          'Record physical vehicle arrivals, inward inspection verification, and warehouse forwarding.',
         allowedRoles: ['admin', 'purchase_manager', 'gate_staff', 'warehouse_staff', 'plant_manager'],
         requiredPermissions: ['gate_arrivals:read'],
       },
@@ -114,10 +102,25 @@ export const NAVIGATION_GROUPS = [
         icon: ClipboardCheck,
         description:
           'Verify unloaded quantities, isolate damaged or rejected goods, and post accepted stock once.',
-        plannedStage: 'Planned with Warehouse Verification module.',
-        actionLabel: 'Create GRN',
         allowedRoles: ['admin', 'purchase_manager', 'warehouse_staff', 'plant_manager'],
         requiredPermissions: ['goods_receipts:read'],
+        children: [
+          {
+            key: 'goods-receipts-list',
+            label: 'Receipts',
+            path: '/goods-receipts',
+          },
+          {
+            key: 'goods-receipts-quality',
+            label: 'Quality Inspections',
+            path: '/goods-receipts/quality',
+          },
+          {
+            key: 'goods-receipts-discrepancies',
+            label: 'Discrepancies',
+            path: '/goods-receipts/discrepancies',
+          },
+        ],
       },
     ],
   },
@@ -131,9 +134,7 @@ export const NAVIGATION_GROUPS = [
         path: '/inventory',
         icon: Boxes,
         description:
-          'Monitor on-hand, reserved, available, quarantined, and rejected balances with full ledger traceability.',
-        plannedStage: 'Planned with Inventory & Ledger module.',
-        actionLabel: 'Request Adjustment',
+          'Monitor on-hand, reserved, and available balances across warehouse locations with full ledger traceability.',
         allowedRoles: ['admin', 'purchase_manager', 'warehouse_staff', 'production_manager', 'plant_manager'],
         requiredPermissions: ['inventory:read'],
         children: [
@@ -141,22 +142,26 @@ export const NAVIGATION_GROUPS = [
             key: 'inventory-balances',
             label: 'Stock Balances',
             path: '/inventory',
-            description:
-              'Current verified stock balances broken down by on-hand, reserved, available, quarantine, and rejected buckets.',
           },
           {
             key: 'inventory-ledger',
             label: 'Stock Ledger',
             path: '/inventory/ledger',
-            description:
-              'Append-only chronological ledger tracing every stock increase, decrease, reservation, and adjustment.',
+          },
+          {
+            key: 'inventory-locations',
+            label: 'Locations',
+            path: '/inventory/locations',
+          },
+          {
+            key: 'inventory-reservations',
+            label: 'Reservations',
+            path: '/inventory/reservations',
           },
           {
             key: 'inventory-adjustments',
             label: 'Adjustments',
             path: '/inventory/adjustments',
-            description:
-              'Controlled manual stock adjustment requests requiring approval before modifying balances.',
           },
         ],
       },
@@ -167,8 +172,6 @@ export const NAVIGATION_GROUPS = [
         icon: Gauge,
         description:
           'Manage manufacturing requirements, calculate readiness from verified stock, and track material shortages.',
-        plannedStage: 'Planned with Production Readiness module.',
-        actionLabel: 'New Requirement',
         allowedRoles: ['admin', 'warehouse_staff', 'production_manager', 'plant_manager'],
         requiredPermissions: ['production:read'],
         children: [
@@ -176,22 +179,16 @@ export const NAVIGATION_GROUPS = [
             key: 'production-requirements',
             label: 'Requirements',
             path: '/production',
-            description:
-              'Planned manufacturing batches and required bill-of-materials quantities awaiting readiness verification.',
           },
           {
             key: 'production-readiness',
             label: 'Readiness',
             path: '/production/readiness',
-            description:
-              'Evaluate material sufficiency strictly against freely available verified stock, excluding incoming pipeline.',
           },
           {
             key: 'production-shortages',
             label: 'Shortages',
             path: '/production/shortages',
-            description:
-              'Actionable material shortfalls linked to procurement purchase orders and escalation statuses.',
           },
         ],
       },
@@ -207,9 +204,19 @@ export const NAVIGATION_GROUPS = [
         path: '/reports',
         icon: BarChart3,
         description:
-          'Operational reports for PO fulfillment, supplier performance, gate turnaround, and discrepancies.',
-        plannedStage: 'Planned with Reporting module.',
-        actionLabel: 'Export Report',
+          'Operational analytics and downloadable CSV, Excel, and PDF reports across all plant modules.',
+        children: [
+          {
+            key: 'reports-analytics',
+            label: 'Analytics',
+            path: '/reports',
+          },
+          {
+            key: 'reports-exports',
+            label: 'Export Center',
+            path: '/reports/exports',
+          },
+        ],
       },
       {
         key: 'notifications',
@@ -218,8 +225,6 @@ export const NAVIGATION_GROUPS = [
         icon: Bell,
         description:
           'Role-scoped in-app alerts covering approvals, dispatches, arrivals, discrepancies, and shortages.',
-        plannedStage: 'Planned with Notifications module.',
-        actionLabel: 'Mark All Read',
       },
     ],
   },
@@ -237,8 +242,6 @@ export const NAVIGATION_GROUPS = [
         requiredPermissions: ['users:manage'],
         description:
           'Administer internal user accounts, role assignments, password resets, and account lockout recovery.',
-        plannedStage: 'Planned with Authentication & RBAC module.',
-        actionLabel: 'Add User',
       },
       {
         key: 'audit-logs',
@@ -250,8 +253,6 @@ export const NAVIGATION_GROUPS = [
         requiredPermissions: ['audit_logs:read'],
         description:
           'Read-only immutable trail of critical business operations, approvals, inventory changes, and security events.',
-        plannedStage: 'Planned with Audit Logging module.',
-        actionLabel: 'Export Audit Log',
       },
       {
         key: 'settings',
@@ -262,8 +263,6 @@ export const NAVIGATION_GROUPS = [
         requiredPermissions: ['settings:read'],
         description:
           'Configure plant defaults, document numbering prefixes, approval thresholds, and operational policies.',
-        plannedStage: 'Planned with Settings module.',
-        actionLabel: 'Save Settings',
       },
     ],
   },

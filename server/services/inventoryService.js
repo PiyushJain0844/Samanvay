@@ -5,7 +5,12 @@ import { StockTransaction } from '../models/StockTransaction.js';
 import { Material } from '../models/Material.js';
 import { WarehouseLocation } from '../models/WarehouseLocation.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId, withTransaction, applyLean } from '../utils/dbHelpers.js';
+import {
+  assertValidObjectId,
+  withTransaction,
+  applyLean,
+  buildDateRangeFilter,
+} from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
@@ -599,16 +604,11 @@ export async function listStockTransactions(query = {}) {
     toDate,
   } = query;
 
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('transactionDate', fromDate, toDate) };
   if (material) filter.material = material;
   if (transactionType) filter.transactionType = transactionType;
   if (referenceType) filter.referenceType = referenceType;
   if (warehouseLocation) filter.warehouseLocation = warehouseLocation.toUpperCase();
-  if (fromDate || toDate) {
-    filter.transactionDate = {};
-    if (fromDate) filter.transactionDate.$gte = new Date(fromDate);
-    if (toDate) filter.transactionDate.$lte = new Date(toDate);
-  }
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [

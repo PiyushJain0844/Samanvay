@@ -17,6 +17,7 @@ import {
   isValidObjectId,
   assertValidObjectId,
   withTransaction,
+  buildDateRangeFilter,
 } from '../utils/dbHelpers.js';
 import app from '../app.js';
 
@@ -175,5 +176,17 @@ describe('Database conventions and helpers', () => {
     expect(out).toBe('committed');
     expect(fakeSession.withTransaction).toHaveBeenCalledTimes(1);
     expect(fakeSession.endSession).toHaveBeenCalledTimes(1);
+  });
+
+  it('buildDateRangeFilter normalizes YYYY-MM-DD toDate to end-of-day UTC and ignores invalid inputs', () => {
+    expect(buildDateRangeFilter('orderDate', undefined, undefined)).toEqual({});
+    expect(buildDateRangeFilter('orderDate', 'not-a-date', 'still-bad')).toEqual({});
+
+    const range = buildDateRangeFilter('orderDate', '2026-03-01', '2026-03-08');
+    expect(range.orderDate.$gte.toISOString()).toBe('2026-03-01T00:00:00.000Z');
+    expect(range.orderDate.$lte.toISOString()).toBe('2026-03-08T23:59:59.999Z');
+
+    const exact = buildDateRangeFilter('orderDate', '2026-03-01T08:00:00.000Z', '2026-03-08T12:30:00.000Z');
+    expect(exact.orderDate.$lte.toISOString()).toBe('2026-03-08T12:30:00.000Z');
   });
 });

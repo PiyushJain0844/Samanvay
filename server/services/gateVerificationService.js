@@ -2,7 +2,7 @@ import { GateArrival } from '../models/GateArrival.js';
 import { GateVerification } from '../models/GateVerification.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -336,15 +336,10 @@ export async function createGateArrival(payload, actor) {
 
 export async function listGateArrivals(query = {}) {
   const { page = 1, limit = 20, search, status, arrivalStatus, verificationStatus, fromDate, toDate } = query;
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('arrivalTime', fromDate, toDate) };
   if (status) filter.status = status;
   if (arrivalStatus) filter.arrivalStatus = arrivalStatus;
   if (verificationStatus) filter.verificationStatus = verificationStatus;
-  if (fromDate || toDate) {
-    filter.arrivalTime = {};
-    if (fromDate) filter.arrivalTime.$gte = new Date(fromDate);
-    if (toDate) filter.arrivalTime.$lte = new Date(toDate);
-  }
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [

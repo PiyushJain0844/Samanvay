@@ -5,7 +5,7 @@ import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { postAcceptedGrnToInventory, executeSafely } from './inventoryService.js';
 import { syncImpactedReadinessForMaterials } from './workflowSyncService.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
@@ -343,16 +343,11 @@ export async function listGoodsReceipts(query = {}) {
     toDate,
   } = query;
 
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('receivedDate', fromDate, toDate) };
   if (receiptStatus) filter.receiptStatus = receiptStatus;
   if (purchaseOrder) filter.purchaseOrder = purchaseOrder;
   if (gateArrival) filter.gateArrival = gateArrival;
   if (supplier) filter.supplier = supplier;
-  if (fromDate || toDate) {
-    filter.receivedDate = {};
-    if (fromDate) filter.receivedDate.$gte = new Date(fromDate);
-    if (toDate) filter.receivedDate.$lte = new Date(toDate);
-  }
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
     filter.$or = [

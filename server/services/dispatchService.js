@@ -2,7 +2,7 @@ import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { PurchaseOrderEvent } from '../models/PurchaseOrderEvent.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -264,16 +264,10 @@ export async function listDispatches(query = {}) {
     sortOrder = 'desc',
   } = query;
 
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('dispatchDate', fromDate, toDate) };
   if (supplierId) filter.supplier = supplierId;
   if (purchaseOrderId) filter.purchaseOrder = purchaseOrderId;
   if (dispatchStatus) filter.dispatchStatus = dispatchStatus;
-
-  if (fromDate || toDate) {
-    filter.dispatchDate = {};
-    if (fromDate) filter.dispatchDate.$gte = new Date(fromDate);
-    if (toDate) filter.dispatchDate.$lte = new Date(toDate);
-  }
 
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');

@@ -11,7 +11,7 @@ import { StockReservation } from '../models/StockReservation.js';
 import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { MaterialShortage } from '../models/MaterialShortage.js';
 import { evaluateAllReadiness } from './productionReadinessService.js';
-import { applyLean } from '../utils/dbHelpers.js';
+import { applyLean, buildDateRangeFilter as buildDateFilter } from '../utils/dbHelpers.js';
 
 function round2(v) {
   return Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100;
@@ -20,13 +20,6 @@ function round2(v) {
 function safePct(num, denom) {
   if (!denom || denom <= 0) return 0;
   return round2((Number(num || 0) / Number(denom)) * 100);
-}
-
-function buildDateFilter(field, fromDate, toDate) {
-  const range = {};
-  if (fromDate && !Number.isNaN(Date.parse(fromDate))) range.$gte = new Date(fromDate);
-  if (toDate && !Number.isNaN(Date.parse(toDate))) range.$lte = new Date(toDate);
-  return Object.keys(range).length > 0 ? { [field]: range } : {};
 }
 
 export async function getProcurementAnalytics(query = {}) {

@@ -1,7 +1,7 @@
 import mongoose from 'mongoose';
 import { AuditLog } from '../models/AuditLog.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, buildDateRangeFilter } from '../utils/dbHelpers.js';
 import { getRequestAuditMeta } from '../middleware/auditMiddleware.js';
 
 const SENSITIVE_KEY_PATTERN =
@@ -169,22 +169,12 @@ export async function listAuditLogs(query = {}) {
     sortOrder = 'desc',
   } = query;
 
-  const filter = {};
+  const filter = { ...buildDateRangeFilter('timestamp', fromDate, toDate) };
   if (module) filter.module = module;
   if (eventType) filter.eventType = eventType;
   if (action) filter.action = action.toUpperCase();
   if (performedBy) filter.performedBy = performedBy;
   if (entityType) filter.entityType = entityType;
-
-  if (fromDate || toDate) {
-    filter.timestamp = {};
-    if (fromDate) filter.timestamp.$gte = new Date(fromDate);
-    if (toDate) {
-      const end = new Date(toDate);
-      if (toDate.length <= 10) end.setUTCHours(23, 59, 59, 999);
-      filter.timestamp.$lte = end;
-    }
-  }
 
   if (search && search.trim().length > 0) {
     const rx = new RegExp(escapeRegex(search.trim()), 'i');
