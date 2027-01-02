@@ -4,6 +4,8 @@ import { assertSupplierActiveForPurchaseOrder } from './supplierService.js';
 import { assertMaterialActiveForPurchaseOrder } from './materialService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -231,6 +233,36 @@ export async function createPurchaseOrder(payload, actor) {
     reason: 'Initial purchase order created.',
     timestamp: now,
   });
+
+  if (initialStatus === 'pending_approval') {
+    await safeEmitNotification(() =>
+      emitNotificationsForRoles({
+        roles: [USER_ROLES.ADMIN, USER_ROLES.PLANT_MANAGER],
+        excludeUserId: actor.id,
+        title: `Approval Required: ${po.poNumber}`,
+        message: `Purchase Order ${po.poNumber} for ${po.supplierNameSnapshot} was submitted for approval.`,
+        notificationType: 'purchase_order_approval_required',
+        module: 'purchase_orders',
+        referenceId: po._id,
+        priority: 'high',
+        eventBaseKey: `po:approval-req:${po._id}:${now.getTime()}`,
+      })
+    );
+  } else {
+    await safeEmitNotification(() =>
+      emitNotificationsForRoles({
+        roles: [USER_ROLES.ADMIN, USER_ROLES.PURCHASE_MANAGER],
+        excludeUserId: actor.id,
+        title: `Purchase Order Created: ${po.poNumber}`,
+        message: `Draft Purchase Order ${po.poNumber} created for ${po.supplierNameSnapshot}.`,
+        notificationType: 'purchase_order_created',
+        module: 'purchase_orders',
+        referenceId: po._id,
+        priority: 'low',
+        eventBaseKey: `po:created:${po._id}`,
+      })
+    );
+  }
 
   return serializePurchaseOrder(po, { includePricing: true });
 }
@@ -504,6 +536,20 @@ export async function submitPurchaseOrder(id, actor, { comment = '' } = {}) {
     timestamp: now,
   });
 
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [USER_ROLES.ADMIN, USER_ROLES.PLANT_MANAGER],
+      excludeUserId: actor.id,
+      title: `Approval Required: ${updated.poNumber}`,
+      message: `Purchase Order ${updated.poNumber} requires management approval.`,
+      notificationType: 'purchase_order_approval_required',
+      module: 'purchase_orders',
+      referenceId: updated._id,
+      priority: 'high',
+      eventBaseKey: `po:approval-req:${updated._id}:${updated.submittedAt?.getTime?.() || now.getTime()}`,
+    })
+  );
+
   return serializePurchaseOrder(updated, { includePricing: true });
 }
 
@@ -566,6 +612,21 @@ export async function approvePurchaseOrder(id, actor, { comment = '' } = {}) {
     timestamp: now,
   });
 
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [USER_ROLES.PURCHASE_MANAGER, USER_ROLES.PLANT_MANAGER],
+      extraUserIds: [updated.createdBy, updated.submittedBy],
+      excludeUserId: actor.id,
+      title: `Purchase Order Approved: ${updated.poNumber}`,
+      message: `Purchase Order ${updated.poNumber} (${updated.supplierNameSnapshot}) has been approved.`,
+      notificationType: 'purchase_order_approved',
+      module: 'purchase_orders',
+      referenceId: updated._id,
+      priority: 'medium',
+      eventBaseKey: `po:approved:${updated._id}`,
+    })
+  );
+
   return serializePurchaseOrder(updated, { includePricing: true });
 }
 
@@ -618,6 +679,21 @@ export async function rejectPurchaseOrder(id, actor, { reason }) {
     reason,
     timestamp: now,
   });
+
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [USER_ROLES.PURCHASE_MANAGER, USER_ROLES.PLANT_MANAGER],
+      extraUserIds: [updated.createdBy, updated.submittedBy],
+      excludeUserId: actor.id,
+      title: `Purchase Order Rejected: ${updated.poNumber}`,
+      message: `Purchase Order ${updated.poNumber} was rejected: ${reason}`,
+      notificationType: 'purchase_order_rejected',
+      module: 'purchase_orders',
+      referenceId: updated._id,
+      priority: 'high',
+      eventBaseKey: `po:rejected:${updated._id}:${updated.rejectedAt?.getTime?.() || now.getTime()}`,
+    })
+  );
 
   return serializePurchaseOrder(updated, { includePricing: true });
 }

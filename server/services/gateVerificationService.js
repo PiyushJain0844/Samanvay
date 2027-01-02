@@ -3,6 +3,8 @@ import { GateVerification } from '../models/GateVerification.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -286,6 +288,30 @@ export async function createGateArrival(payload, actor) {
     timestamp: arrivalTime,
   });
   await dispatch.save();
+
+  await safeEmitNotification(async () => {
+    await emitNotificationsForRoles({
+      roles: [USER_ROLES.PURCHASE_MANAGER, USER_ROLES.WAREHOUSE_STAFF, USER_ROLES.PLANT_MANAGER],
+      excludeUserId: actor.id,
+      title: `Vehicle Arrived: ${arrival.gateEntryNumber}`,
+      message: `Vehicle ${arrival.vehicleNumber} for ${arrival.supplierNameSnapshot} arrived at plant gate.`,
+      notificationType: 'vehicle_arrived',
+      module: 'gate_arrivals',
+      referenceId: arrival._id,
+      priority: 'medium',
+      eventBaseKey: `gate:arrived:${arrival._id}`,
+    });
+    await emitNotificationsForRoles({
+      roles: [USER_ROLES.GATE_STAFF, USER_ROLES.ADMIN],
+      title: `Gate Verification Required: ${arrival.gateEntryNumber}`,
+      message: `Gate entry ${arrival.gateEntryNumber} (${arrival.vehicleNumber}) requires inward inspection.`,
+      notificationType: 'gate_verification_required',
+      module: 'gate_arrivals',
+      referenceId: arrival._id,
+      priority: 'high',
+      eventBaseKey: `gate:verify-req:${arrival._id}`,
+    });
+  });
 
   return serializeGateArrival(arrival, dispatch);
 }
@@ -660,6 +686,20 @@ export async function forwardArrivalToWarehouse(arrivalId, payload, actor) {
     });
     await verification.save();
   }
+
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [USER_ROLES.WAREHOUSE_STAFF, USER_ROLES.ADMIN, USER_ROLES.PLANT_MANAGER],
+      excludeUserId: actor.id,
+      title: `Goods Receipt Pending: ${updated.gateEntryNumber}`,
+      message: `Verified gate arrival ${updated.gateEntryNumber} (${updated.vehicleNumber}) forwarded to warehouse.`,
+      notificationType: 'goods_receipt_pending',
+      module: 'goods_receipts',
+      referenceId: updated._id,
+      priority: 'high',
+      eventBaseKey: `grn:pending:${updated._id}`,
+    })
+  );
 
   return serializeGateArrival(updated);
 }

@@ -6,6 +6,8 @@ import { Material } from '../models/Material.js';
 import { WarehouseLocation } from '../models/WarehouseLocation.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 const EPSILON = 0.0001;
 
@@ -303,7 +305,55 @@ export async function applyStockMovement(
     throw err;
   }
 
+  if (nextAvailable < prevAvailable || nextAvailable <= 0) {
+    await safeEmitNotification(async () => {
+      if (mongoose.connection?.readyState !== 1) return;
+      const mat = await Material.findById(materialId);
+      await checkAndEmitLowStockNotification({
+        material: mat,
+        materialId,
+        materialCodeSnapshot,
+        materialNameSnapshot,
+        unitOfMeasurement,
+        warehouseLocation: loc,
+        availableQuantity: nextAvailable,
+      });
+    });
+  }
+
   return { balance, transaction: createdTxn };
+}
+
+export async function checkAndEmitLowStockNotification({
+  material,
+  materialId,
+  materialCodeSnapshot,
+  materialNameSnapshot,
+  unitOfMeasurement,
+  warehouseLocation,
+  availableQuantity,
+}) {
+  if (!material) return [];
+  const reorderLevel = Number(material.reorderLevel || 0);
+  const minStock = Number(material.minimumStockLevel || 0);
+  const threshold = Math.max(reorderLevel, minStock);
+  if (threshold <= 0 || availableQuantity > threshold) return [];
+
+  return emitNotificationsForRoles({
+    roles: [
+      USER_ROLES.PURCHASE_MANAGER,
+      USER_ROLES.WAREHOUSE_STAFF,
+      USER_ROLES.PRODUCTION_MANAGER,
+      USER_ROLES.PLANT_MANAGER,
+    ],
+    title: `Low Stock Alert: ${materialCodeSnapshot || material.materialCode}`,
+    message: `Available stock for ${materialNameSnapshot || material.materialName} at ${warehouseLocation} dropped to ${availableQuantity} ${unitOfMeasurement || material.unitOfMeasurement} (threshold: ${threshold}).`,
+    notificationType: 'inventory_low_stock',
+    module: 'inventory',
+    referenceId: materialId || material._id,
+    priority: availableQuantity <= minStock ? 'urgent' : 'high',
+    eventBaseKey: `inv:low:${materialId || material._id}:${warehouseLocation}:${new Date().toISOString().slice(0, 10)}`,
+  });
 }
 
 /**

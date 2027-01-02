@@ -158,6 +158,22 @@ vi.mock('../services/analyticsService.js', () => ({
   },
 }));
 
+vi.mock('../services/notificationService.js', () => ({
+  NOTIFICATIONS_CHANGED_EVENT: 'samanvay:notifications-changed',
+  emitNotificationsChanged: vi.fn(),
+  resolveNotificationRoute: vi.fn(() => '/notifications'),
+  notificationService: {
+    list: vi.fn().mockResolvedValue({
+      notifications: [],
+      unreadCount: 0,
+      pagination: { page: 1, limit: 15, total: 0, totalPages: 1 },
+    }),
+    getUnreadCount: vi.fn().mockResolvedValue({ unreadCount: 0 }),
+    markAsRead: vi.fn().mockResolvedValue({ notification: null, unreadCount: 0 }),
+    markAllAsRead: vi.fn().mockResolvedValue({ modifiedCount: 0, unreadCount: 0 }),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

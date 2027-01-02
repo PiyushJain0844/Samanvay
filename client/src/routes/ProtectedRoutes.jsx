@@ -30,6 +30,7 @@ import { ShortagesPage } from '../pages/production/ShortagesPage.jsx';
 import { ShortageDetailPage } from '../pages/production/ShortageDetailPage.jsx';
 import { AnalyticsPage } from '../pages/analytics/AnalyticsPage.jsx';
 import { ReportsExportPage } from '../pages/analytics/ReportsExportPage.jsx';
+import { NotificationsPage } from '../pages/notifications/NotificationsPage.jsx';
 import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
@@ -120,10 +121,7 @@ export function renderProtectedRoutes() {
         {/* Analytics & Alerts */}
         <Route path="/reports" element={<AnalyticsPage />} />
         <Route path="/reports/exports" element={<ReportsExportPage />} />
-        <Route
-          path="/notifications"
-          element={<ModulePlaceholderPage item={moduleByKey.notifications} />}
-        />
+        <Route path="/notifications" element={<NotificationsPage />} />
 
         {/* Administrative route group */}
         <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'plant_manager']} />}>

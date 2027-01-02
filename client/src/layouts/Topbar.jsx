@@ -1,5 +1,5 @@
 import { useLocation, Link, useNavigate } from 'react-router-dom';
-import { Menu, Bell, User, Settings, KeyRound, LogOut } from 'lucide-react';
+import { Menu, User, Settings, KeyRound, LogOut } from 'lucide-react';
 import {
   Breadcrumbs,
   DropdownMenu,
@@ -7,6 +7,7 @@ import {
   DropdownMenuDivider,
 } from '../components/ui/index.js';
 import { SamanvayLogo } from '../components/brand/SamanvayLogo.jsx';
+import { NotificationBell } from '../components/notifications/NotificationBell.jsx';
 import { useSidebar } from '../context/SidebarContext.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { findRouteMetaByPath, PUBLIC_ROUTES } from '../utils/navigation.js';
@@ -77,39 +78,7 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
-        <DropdownMenu
-          align="right"
-          trigger={
-            <span
-              aria-label="Notifications"
-              className="relative inline-flex h-9 w-9 items-center justify-center rounded-control text-ink-secondary hover:bg-surface-subtle hover:text-ink-primary transition-colors"
-            >
-              <Bell className="h-4 w-4" />
-            </span>
-          }
-        >
-          {({ close }) => (
-            <>
-              <div className="px-3.5 py-2.5 border-b border-surface-border">
-                <p className="text-xs font-semibold text-ink-primary">Notifications</p>
-              </div>
-              <div className="px-3.5 py-4 text-center">
-                <p className="text-xs text-ink-muted">
-                  No alerts yet. Live notifications activate with operational modules.
-                </p>
-              </div>
-              <div className="border-t border-surface-border px-3 py-2 text-center">
-                <Link
-                  to="/notifications"
-                  onClick={close}
-                  className="text-xs font-medium text-brand-600 hover:text-brand-700 hover:underline"
-                >
-                  Open Notifications
-                </Link>
-              </div>
-            </>
-          )}
-        </DropdownMenu>
+        <NotificationBell />
 
         <div className="h-5 w-px bg-surface-border" aria-hidden="true" />
 

@@ -10,6 +10,8 @@ import { User } from '../models/User.js';
 import { evaluateRequirementReadiness } from './productionReadinessService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 const EPSILON = 0.0001;
 
@@ -139,6 +141,24 @@ export async function syncShortagesFromReadiness(requirementId, actor) {
             },
           ],
         });
+        await safeEmitNotification(() =>
+          emitNotificationsForRoles({
+            roles: [
+              USER_ROLES.PURCHASE_MANAGER,
+              USER_ROLES.PRODUCTION_MANAGER,
+              USER_ROLES.PLANT_MANAGER,
+            ],
+            excludeUserId: actor?.id,
+            title: `Material Shortage: ${mat.materialCodeSnapshot}`,
+            message: `${mat.materialNameSnapshot} is short by ${mat.shortageQuantity} ${mat.unitOfMeasurement} for ${evaluation.requirementNumber}.`,
+            notificationType: 'material_shortage',
+            module: 'shortages',
+            referenceId: created._id,
+            priority:
+              nextPriority === 'urgent' ? 'urgent' : nextPriority === 'high' ? 'high' : 'medium',
+            eventBaseKey: `shortage:${evaluation.requirementId}:${mat.material}:${now.toISOString().slice(0, 10)}`,
+          })
+        );
         results.push(serializeShortage(created));
       }
     } else if (existingActive) {

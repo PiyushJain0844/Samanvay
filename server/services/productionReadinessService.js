@@ -3,6 +3,8 @@ import { Inventory } from '../models/Inventory.js';
 import { StockReservation } from '../models/StockReservation.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 const EPSILON = 0.0001;
 
@@ -312,6 +314,27 @@ export async function recalculateRequirementReadiness(requirementId, actor) {
   });
   reqDoc.updatedBy = actor.id;
   await reqDoc.save();
+
+  if (reqDoc.status !== prevStatus || evaluation.readinessStatus === 'ready' || evaluation.readinessStatus === 'not_ready') {
+    const isReady = evaluation.readinessStatus === 'ready';
+    await safeEmitNotification(() =>
+      emitNotificationsForRoles({
+        roles: [USER_ROLES.PRODUCTION_MANAGER, USER_ROLES.PLANT_MANAGER, USER_ROLES.ADMIN],
+        extraUserIds: [reqDoc.createdBy, reqDoc.assignedManager],
+        title: isReady
+          ? `Production Ready: ${reqDoc.requirementNumber}`
+          : `Production Material Shortage: ${reqDoc.requirementNumber}`,
+        message: isReady
+          ? `Production requirement ${reqDoc.requirementNumber} (${reqDoc.productName}) has 100% available material readiness.`
+          : `Production requirement ${reqDoc.requirementNumber} (${reqDoc.productName}) readiness is "${evaluation.readinessStatus}" (${evaluation.readinessPercentage}%).`,
+        notificationType: isReady ? 'production_ready' : 'production_not_ready',
+        module: 'production',
+        referenceId: reqDoc._id,
+        priority: isReady ? 'medium' : 'high',
+        eventBaseKey: `readiness:${reqDoc._id}:${evaluation.readinessStatus}:${new Date().toISOString().slice(0, 13)}`,
+      })
+    );
+  }
 
   return {
     ...evaluation,

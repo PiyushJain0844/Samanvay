@@ -5,6 +5,8 @@ import {
 import { GoodsReceipt } from '../models/GoodsReceipt.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -109,6 +111,31 @@ export async function createDiscrepancy(payload, actor) {
       },
     ],
   });
+
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [
+        USER_ROLES.PURCHASE_MANAGER,
+        USER_ROLES.WAREHOUSE_STAFF,
+        USER_ROLES.PLANT_MANAGER,
+        USER_ROLES.ADMIN,
+      ],
+      extraUserIds: discrepancy.assignedTo ? [discrepancy.assignedTo] : [],
+      excludeUserId: actor.id,
+      title: `Quality Discrepancy: ${discrepancy.discrepancyNumber}`,
+      message: `${discrepancy.materialNameSnapshot} (${discrepancy.discrepancyType.replace(/_/g, ' ')}) on ${discrepancy.grnNumberSnapshot || discrepancy.poNumberSnapshot}.`,
+      notificationType: 'quality_discrepancy',
+      module: 'discrepancies',
+      referenceId: discrepancy._id,
+      priority:
+        discrepancy.severity === 'critical'
+          ? 'urgent'
+          : discrepancy.severity === 'high'
+            ? 'high'
+            : 'medium',
+      eventBaseKey: `discrepancy:created:${discrepancy._id}`,
+    })
+  );
 
   return serializeDiscrepancy(discrepancy);
 }

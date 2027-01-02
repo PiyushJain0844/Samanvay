@@ -3,6 +3,8 @@ import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { PurchaseOrderEvent } from '../models/PurchaseOrderEvent.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { USER_ROLES } from '../config/roles.js';
+import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 
 const DISPATCHABLE_PO_STATUSES = ['approved', 'partially_dispatched', 'partially_received'];
 const LOCKED_DISPATCH_STATUSES = ['arrived_at_gate', 'completed', 'cancelled'];
@@ -212,6 +214,20 @@ export async function createDispatch(payload, actor) {
     timestamp: now,
   });
 
+  await safeEmitNotification(() =>
+    emitNotificationsForRoles({
+      roles: [USER_ROLES.GATE_STAFF, USER_ROLES.WAREHOUSE_STAFF, USER_ROLES.PLANT_MANAGER],
+      excludeUserId: actor.id,
+      title: `Dispatch Recorded: ${dispatch.dispatchNumber}`,
+      message: `Dispatch ${dispatch.dispatchNumber} (Vehicle ${dispatch.vehicleNumber}) scheduled for ${dispatch.supplierNameSnapshot}.`,
+      notificationType: 'dispatch_created',
+      module: 'dispatches',
+      referenceId: dispatch._id,
+      priority: 'medium',
+      eventBaseKey: `dispatch:created:${dispatch._id}`,
+    })
+  );
+
   return serializeDispatch(dispatch);
 }
 
@@ -325,6 +341,7 @@ export async function updateDispatch(id, payload, actor) {
     }
   }
 
+  const previousExpectedArrival = dispatch.expectedArrivalDate;
   Object.assign(dispatch, payload);
   dispatch.updatedBy = actor.id;
   dispatch.history.push({
@@ -338,6 +355,32 @@ export async function updateDispatch(id, payload, actor) {
     timestamp: new Date(),
   });
   await dispatch.save();
+
+  const delayedEta =
+    payload.expectedArrivalDate &&
+    previousExpectedArrival &&
+    new Date(payload.expectedArrivalDate).getTime() > new Date(previousExpectedArrival).getTime();
+
+  if (dispatch.dispatchStatus === 'delayed' || delayedEta) {
+    await safeEmitNotification(() =>
+      emitNotificationsForRoles({
+        roles: [
+          USER_ROLES.PURCHASE_MANAGER,
+          USER_ROLES.GATE_STAFF,
+          USER_ROLES.PRODUCTION_MANAGER,
+          USER_ROLES.PLANT_MANAGER,
+        ],
+        excludeUserId: actor.id,
+        title: `Dispatch Delayed: ${dispatch.dispatchNumber}`,
+        message: `Dispatch ${dispatch.dispatchNumber} arrival schedule was delayed or revised.`,
+        notificationType: 'dispatch_delayed',
+        module: 'dispatches',
+        referenceId: dispatch._id,
+        priority: 'high',
+        eventBaseKey: `dispatch:delayed:${dispatch._id}:${new Date(dispatch.expectedArrivalDate).getTime()}`,
+      })
+    );
+  }
 
   return serializeDispatch(dispatch);
 }
