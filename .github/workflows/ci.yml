@@ -1,0 +1,180 @@
+name: Samanvay CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend Lint, Unit & Integration Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install backend dependencies
+        working-directory: server
+        run: npm ci
+
+      - name: Lint backend
+        working-directory: server
+        run: npm run lint
+
+      - name: Generate ephemeral CI secrets
+        run: |
+          echo "JWT_SECRET=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "PROD_CHECK_URI=mongodb+srv://ci-user:ci-pass@cluster.example.invalid/samanvay" >> "$GITHUB_ENV"
+
+      - name: Run backend unit & integration suite
+        working-directory: server
+        env:
+          NODE_ENV: test
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/samanvay_ci_test
+        run: npm test
+
+      - name: Run sequential backend integration suite
+        working-directory: server
+        env:
+          NODE_ENV: test
+          MONGODB_TEST_URI: mongodb://127.0.0.1:27017/samanvay_ci_int_test
+        run: npm run test:integration
+
+      - name: Verify production environment validation
+        working-directory: server
+        run: |
+          NODE_ENV=production \
+          PORT=10000 \
+          CLIENT_URL="https://samanvay.example.com" \
+          MONGODB_URI="$PROD_CHECK_URI" \
+          node --input-type=module -e "import { validateEnv } from './config/env.js'; const cfg = validateEnv(process.env); if (!cfg.COOKIE_SECURE || cfg.COOKIE_SAME_SITE !== 'none' || cfg.TRUST_PROXY !== 1) process.exit(1); console.log('Production env check passed');"
+
+  frontend:
+    name: Frontend Lint, Unit Tests & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: client
+        run: npm ci
+
+      - name: Lint frontend
+        working-directory: client
+        run: npm run lint
+
+      - name: Run frontend component & integration tests
+        working-directory: client
+        run: npm test
+
+      - name: Build production frontend bundle
+        working-directory: client
+        env:
+          VITE_API_BASE_URL: /api/v1
+          VITE_APP_NAME: Samanvay
+        run: npm run build
+
+      - name: Upload built frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: samanvay-client-dist
+          path: client/dist
+          retention-days: 3
+
+  e2e:
+    name: End-to-End Browser Verification (Chromium)
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongodb:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: |
+            server/package-lock.json
+            client/package-lock.json
+            e2e/package-lock.json
+
+      - name: Install backend, frontend & E2E dependencies
+        run: |
+          npm --prefix server ci
+          npm --prefix client ci
+          npm --prefix e2e ci
+
+      - name: Download built frontend bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: samanvay-client-dist
+          path: client/dist
+
+      - name: Install Playwright Chromium & OS dependencies
+        working-directory: e2e
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Playwright E2E & responsive suite (Chromium)
+        working-directory: e2e
+        env:
+          MONGODB_E2E_URI: mongodb://127.0.0.1:27017/samanvay_ci_e2e_test
+        run: npx playwright test --project=chromium
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 5

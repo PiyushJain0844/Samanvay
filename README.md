@@ -1,5 +1,7 @@
 # Samanvay
 
+[![Samanvay CI](https://github.com/PiyushJain0844/Samanvay/actions/workflows/ci.yml/badge.svg)](https://github.com/PiyushJain0844/Samanvay/actions/workflows/ci.yml)
+
 **Connecting Materials. Coordinating Production.**
 
 Samanvay is a full-stack MERN (**MongoDB, Express.js, React.js, Node.js**) Industrial Material Tracking & Production Readiness Platform built in JavaScript and JSX. It unifies procurement, suppliers, gate security, warehouse verification, inventory control, and production readiness into one traceable manufacturing operations platform.
@@ -314,6 +316,7 @@ Samanvay/
 - [Performance Optimization](docs/PERFORMANCE_OPTIMIZATION.md)
 - [Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
 - [Demonstration & Evaluation Guide](docs/DEMO_GUIDE.md)
+- [CI Pipeline](docs/CI_PIPELINE.md)
 
 ---
 
