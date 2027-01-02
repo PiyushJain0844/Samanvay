@@ -2,7 +2,7 @@ import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { AUTH_COOKIE_NAME, verifyAuthToken } from '../utils/jwt.js';
-import { isValidObjectId } from '../utils/dbHelpers.js';
+import { isValidObjectId, applyLean } from '../utils/dbHelpers.js';
 import { serializeUser } from '../utils/userSerializer.js';
 import { getPermissionsForRole } from '../config/permissions.js';
 
@@ -34,7 +34,7 @@ export const authenticate = asyncHandler(async (req, _res, next) => {
     throw AppError.unauthorized('Invalid authentication token.', 'AUTH_REQUIRED');
   }
 
-  const user = await User.findById(payload.sub);
+  const user = await applyLean(User.findById(payload.sub));
   if (!user) {
     throw AppError.unauthorized('Authentication token is no longer valid.', 'AUTH_REQUIRED');
   }

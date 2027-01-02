@@ -157,6 +157,7 @@ const materialSchema = new mongoose.Schema(
 
 materialSchema.index({ materialCode: 1 }, { unique: true, name: 'uniq_materials_code' });
 materialSchema.index({ status: 1, category: 1 }, { name: 'idx_materials_status_category' });
+materialSchema.index({ status: 1, materialCode: 1 }, { name: 'idx_materials_status_code' });
 materialSchema.index({ materialName: 1 }, { name: 'idx_materials_name' });
 materialSchema.index({ preferredSupplier: 1 }, { name: 'idx_materials_preferred_supplier' });
 

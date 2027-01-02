@@ -12,6 +12,7 @@ import { MaterialShortage } from '../models/MaterialShortage.js';
 import { evaluateAllReadiness } from './productionReadinessService.js';
 import { PERMISSIONS } from '../config/permissions.js';
 import { AppError } from '../utils/AppError.js';
+import { applyLean } from '../utils/dbHelpers.js';
 
 export const MAX_EXPORT_ROWS = 1000;
 
@@ -483,7 +484,7 @@ export async function generateReportData(category, query = {}, options = {}) {
 
   const skip = forExport ? 0 : (page - 1) * limit;
   const [docs, total] = await Promise.all([
-    def.model.find(filter).select(def.select).sort(sortObj).skip(skip).limit(limit),
+    applyLean(def.model.find(filter).select(def.select).sort(sortObj).skip(skip).limit(limit)),
     def.model.countDocuments(filter),
   ]);
 

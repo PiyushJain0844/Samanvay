@@ -1,9 +1,17 @@
+import { lazy } from 'react';
 import { Route } from 'react-router-dom';
 import { AuthLayout } from '../layouts/AuthLayout.jsx';
-import { LoginPage } from '../pages/auth/LoginPage.jsx';
-import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage.jsx';
 import { PublicRouteGuard } from './PublicRouteGuard.jsx';
 import { PUBLIC_ROUTES } from '../utils/navigation.js';
+
+const LoginPage = lazy(() =>
+  import('../pages/auth/LoginPage.jsx').then((m) => ({ default: m.LoginPage }))
+);
+const ForgotPasswordPage = lazy(() =>
+  import('../pages/auth/ForgotPasswordPage.jsx').then((m) => ({
+    default: m.ForgotPasswordPage,
+  }))
+);
 
 export function renderPublicRoutes() {
   return (

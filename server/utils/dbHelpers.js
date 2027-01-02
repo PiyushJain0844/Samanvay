@@ -86,3 +86,11 @@ export async function withTransaction(fn) {
     await session.endSession();
   }
 }
+
+/**
+ * Attaches `.lean()` to real Mongoose Query instances to skip full Document
+ * hydration on read-only paths while remaining transparent to unit-test stubs.
+ */
+export function applyLean(query) {
+  return query && typeof query.lean === 'function' ? query.lean() : query;
+}

@@ -1,6 +1,6 @@
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, applyLean } from '../utils/dbHelpers.js';
 import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
@@ -129,7 +129,7 @@ export async function listSuppliers(query = {}, { includeCommercial = true } = {
   const sort = { [sortBy]: sortOrder === 'asc' ? 1 : -1 };
 
   const [items, total] = await Promise.all([
-    Supplier.find(filter).sort(sort).skip(skip).limit(limit),
+    applyLean(Supplier.find(filter).sort(sort).skip(skip).limit(limit)),
     Supplier.countDocuments(filter),
   ]);
 

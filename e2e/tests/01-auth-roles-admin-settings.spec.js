@@ -50,7 +50,7 @@ test.describe('E2E 01: Authentication, Session Expiry, RBAC, Admin Users, Settin
 
     // Re-login then Logout cleanly clears session
     await loginViaUi(page, users.admin.email, users.password);
-    await expect(page.getByRole('heading', { name: 'Suppliers' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Suppliers', exact: true })).toBeVisible();
     await page.getByRole('link', { name: 'Dashboard' }).first().click();
     await expect(page.getByRole('heading', { name: 'Platform Overview' })).toBeVisible();
     await logoutViaUi(page);

@@ -13,6 +13,7 @@ import { StockTransaction } from '../models/StockTransaction.js';
 import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { MaterialShortage } from '../models/MaterialShortage.js';
 import { evaluateAllReadiness } from './productionReadinessService.js';
+import { applyLean } from '../utils/dbHelpers.js';
 
 function roundQty(value) {
   return Math.round((Number(value || 0) + Number.EPSILON) * 10000) / 10000;
@@ -113,7 +114,9 @@ async function aggregateStockMovement() {
 }
 
 async function safeFindRecent(Model, filter, selectFields, mapFn, limit = 10) {
-  const docs = await Model.find(filter).sort({ updatedAt: -1 }).limit(limit).select(selectFields);
+  const docs = await applyLean(
+    Model.find(filter).sort({ updatedAt: -1 }).limit(limit).select(selectFields)
+  );
   return (docs || []).map(mapFn);
 }
 

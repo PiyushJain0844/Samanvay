@@ -27,7 +27,7 @@ test.describe('E2E 02: Complete Material Tracking Workflow & Business Safeguards
     await loginViaUi(page, users.admin.email, users.password);
 
     await page.getByRole('link', { name: 'Suppliers' }).first().click();
-    await page.getByRole('button', { name: /Add Supplier/i }).click();
+    await page.getByRole('button', { name: /Add Supplier/i }).first().click();
     const supModal = page.getByRole('dialog');
     await supModal.getByLabel(/Supplier Code/i).fill('SUP-E2E-01');
     await supModal.getByLabel(/Company Name/i).fill('Apex Steel Supply Pvt Ltd');
@@ -39,7 +39,7 @@ test.describe('E2E 02: Complete Material Tracking Workflow & Business Safeguards
     await expect(page.getByText('Apex Steel Supply Pvt Ltd')).toBeVisible();
 
     await page.getByRole('link', { name: 'Materials' }).first().click();
-    await page.getByRole('button', { name: /Add Material/i }).click();
+    await page.getByRole('button', { name: /Add Material/i }).first().click();
     const matModal = page.getByRole('dialog');
     await matModal.getByLabel(/Material Code/i).fill('MAT-E2E-001');
     await matModal.getByLabel(/^Category/i).selectOption('raw_material');

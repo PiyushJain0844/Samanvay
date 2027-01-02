@@ -11,6 +11,7 @@ import { StockReservation } from '../models/StockReservation.js';
 import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { MaterialShortage } from '../models/MaterialShortage.js';
 import { evaluateAllReadiness } from './productionReadinessService.js';
+import { applyLean } from '../utils/dbHelpers.js';
 
 function round2(v) {
   return Math.round((Number(v || 0) + Number.EPSILON) * 100) / 100;
@@ -324,7 +325,7 @@ export async function getWarehouseAnalytics(query = {}) {
 export async function getInventoryAnalytics(query = {}) {
   const txnMatch = buildDateFilter('transactionDate', query.fromDate, query.toDate);
   const [balances, movementTrend, adjustmentRows] = await Promise.all([
-    Inventory.find({}).select('material totalQuantity reservedQuantity availableQuantity'),
+    applyLean(Inventory.find({}).select('material totalQuantity reservedQuantity availableQuantity')),
     StockTransaction.aggregate([
       { $match: txnMatch },
       {
@@ -337,19 +338,25 @@ export async function getInventoryAnalytics(query = {}) {
       { $sort: { _id: 1 } },
       { $limit: 30 },
     ]),
-    StockTransaction.find({
-      ...txnMatch,
-      transactionType: { $in: ['adjustment_in', 'adjustment_out'] },
-    })
-      .sort({ transactionDate: -1 })
-      .limit(10)
-      .select('transactionNumber materialCodeSnapshot transactionType quantity remarks transactionDate'),
+    applyLean(
+      StockTransaction.find({
+        ...txnMatch,
+        transactionType: { $in: ['adjustment_in', 'adjustment_out'] },
+      })
+        .sort({ transactionDate: -1 })
+        .limit(10)
+        .select('transactionNumber materialCodeSnapshot transactionType quantity remarks transactionDate')
+    ),
   ]);
 
   const matIds = [...new Set((balances || []).map((b) => String(b.material)))];
   const materials =
     matIds.length > 0
-      ? await Material.find({ _id: { $in: matIds } }).select('standardUnitPrice reorderLevel minimumStockLevel')
+      ? await applyLean(
+          Material.find({ _id: { $in: matIds } }).select(
+            'standardUnitPrice reorderLevel minimumStockLevel'
+          )
+        )
       : [];
   const matMap = new Map(materials.map((m) => [String(m._id), m]));
 

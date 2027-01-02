@@ -134,7 +134,7 @@ describe('Samanvay application shell', () => {
 
     const link = screen.getAllByRole('link', { name: 'Settings' })[0];
     fireEvent.click(link);
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Settings' })).toBeInTheDocument();
     expect(await screen.findByText('Organisation Settings')).toBeInTheDocument();
     expect(link).toHaveAttribute('aria-current', 'page');
   });

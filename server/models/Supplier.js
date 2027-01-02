@@ -184,6 +184,7 @@ supplierSchema.index(
   { unique: true, sparse: true, name: 'uniq_suppliers_tax_id_sparse' }
 );
 supplierSchema.index({ status: 1, supplierCategory: 1 }, { name: 'idx_suppliers_status_category' });
+supplierSchema.index({ status: 1, createdAt: -1 }, { name: 'idx_suppliers_status_created' });
 supplierSchema.index({ companyName: 1 }, { name: 'idx_suppliers_company_name' });
 
 export const Supplier = mongoose.models.Supplier || mongoose.model('Supplier', supplierSchema);

@@ -1,8 +1,9 @@
+import { memo } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/index.js';
 
 const PALETTE = ['#2563EB', '#059669', '#D97706', '#DC2626', '#475569', '#7C3AED', '#0891B2'];
 
-export function BarChartCard({ title, description, data = [], valueSuffix = '' }) {
+export const BarChartCard = memo(function BarChartCard({ title, description, data = [], valueSuffix = '' }) {
   const maxVal = Math.max(1, ...data.map((d) => Number(d.value || 0)));
   const isEmpty = data.length === 0 || data.every((d) => !d.value);
 
@@ -44,9 +45,9 @@ export function BarChartCard({ title, description, data = [], valueSuffix = '' }
       </CardContent>
     </Card>
   );
-}
+});
 
-export function DonutChartCard({ title, description, data = [] }) {
+export const DonutChartCard = memo(function DonutChartCard({ title, description, data = [] }) {
   const total = data.reduce((s, d) => s + Number(d.value || 0), 0);
   const radius = 38;
   const circumference = 2 * Math.PI * radius;
@@ -112,9 +113,9 @@ export function DonutChartCard({ title, description, data = [] }) {
       </CardContent>
     </Card>
   );
-}
+});
 
-export function LineChartCard({ title, description, data = [] }) {
+export const LineChartCard = memo(function LineChartCard({ title, description, data = [] }) {
   const isEmpty = data.length === 0 || data.every((d) => !d.value);
   const w = 320;
   const h = 110;
@@ -159,4 +160,4 @@ export function LineChartCard({ title, description, data = [] }) {
       </CardContent>
     </Card>
   );
-}
+});

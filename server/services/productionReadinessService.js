@@ -2,7 +2,7 @@ import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { Inventory } from '../models/Inventory.js';
 import { StockReservation } from '../models/StockReservation.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, applyLean } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -39,8 +39,8 @@ async function loadStockSnapshots(materialIds) {
   }
 
   const [balances, reservations] = await Promise.all([
-    Inventory.find({ material: { $in: materialIds } }),
-    StockReservation.find({ material: { $in: materialIds } }),
+    applyLean(Inventory.find({ material: { $in: materialIds } })),
+    applyLean(StockReservation.find({ material: { $in: materialIds } })),
   ]);
 
   const globalByMaterial = new Map();
@@ -191,7 +191,7 @@ export async function evaluateAllReadiness(query = {}) {
   const filter = { status: status || { $in: eligibleStatuses } };
   if (priority) filter.priority = priority;
 
-  const docs = await ProductionRequirement.find(filter);
+  const docs = await applyLean(ProductionRequirement.find(filter));
   const sortedDocs = [...(docs || [])].sort((a, b) => {
     const pDiff = (PRIORITY_RANK[a.priority] ?? 9) - (PRIORITY_RANK[b.priority] ?? 9);
     if (pDiff !== 0) return pDiff;

@@ -3,7 +3,7 @@ import { PurchaseOrderEvent } from '../models/PurchaseOrderEvent.js';
 import { assertSupplierActiveForPurchaseOrder } from './supplierService.js';
 import { assertMaterialActiveForPurchaseOrder } from './materialService.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { assertValidObjectId, applyLean } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { safeRecordAuditLog } from './auditService.js';
@@ -143,16 +143,19 @@ async function ensureUniquePoNumber(poNumber) {
 }
 
 async function buildValidatedItems(rawItems) {
-  const built = [];
-  for (const raw of rawItems) {
-    const material = await assertMaterialActiveForPurchaseOrder(raw.material);
+  const materials = await Promise.all(
+    rawItems.map((raw) => assertMaterialActiveForPurchaseOrder(raw.material))
+  );
+
+  return rawItems.map((raw, idx) => {
+    const material = materials[idx];
     const totals = computeItemTotals({
       orderedQuantity: raw.orderedQuantity,
       unitPrice: raw.unitPrice,
       taxPercentage: raw.taxPercentage ?? 0,
     });
 
-    built.push({
+    return {
       material: material._id,
       materialCodeSnapshot: material.materialCode,
       materialNameSnapshot: material.materialName,
@@ -165,9 +168,8 @@ async function buildValidatedItems(rawItems) {
       unitPrice: raw.unitPrice,
       taxPercentage: raw.taxPercentage ?? 0,
       ...totals,
-    });
-  }
-  return built;
+    };
+  });
 }
 
 function assertTransitionAllowed(currentStatus, targetStatus) {
@@ -325,11 +327,13 @@ export async function listPurchaseOrders(query = {}, { includePricing = true } =
   const sort = { [safeSortBy]: sortOrder === 'asc' ? 1 : -1 };
 
   const [items, total] = await Promise.all([
-    PurchaseOrder.find(filter)
-      .populate('supplier', 'supplierCode companyName status')
-      .sort(sort)
-      .skip(skip)
-      .limit(limit),
+    applyLean(
+      PurchaseOrder.find(filter)
+        .populate('supplier', 'supplierCode companyName status')
+        .sort(sort)
+        .skip(skip)
+        .limit(limit)
+    ),
     PurchaseOrder.countDocuments(filter),
   ]);
 

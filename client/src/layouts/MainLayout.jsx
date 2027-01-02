@@ -1,4 +1,6 @@
+import { Suspense } from 'react';
 import { Outlet } from 'react-router-dom';
+import { LoadingState } from '../components/ui/index.js';
 import { SidebarProvider } from '../context/SidebarContext.jsx';
 import { Sidebar } from './Sidebar.jsx';
 import { Topbar } from './Topbar.jsx';
@@ -18,7 +20,9 @@ export function MainLayout() {
           <Topbar />
           <main id="main-content" tabIndex={-1} className="flex-1 w-full min-w-0 px-4 py-6 sm:px-6 lg:px-8 focus:outline-none">
             <div className="mx-auto w-full max-w-7xl">
-              <Outlet />
+              <Suspense fallback={<LoadingState label="Loading module..." className="py-12" />}>
+                <Outlet />
+              </Suspense>
             </div>
           </main>
           <footer className="border-t border-surface-border bg-white px-4 py-3 text-center text-[11px] text-ink-muted sm:flex sm:items-center sm:justify-between lg:px-8">

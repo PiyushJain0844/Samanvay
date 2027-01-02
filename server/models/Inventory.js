@@ -94,6 +94,7 @@ inventorySchema.index(
 );
 inventorySchema.index({ warehouseLocation: 1 }, { name: 'idx_inventory_location' });
 inventorySchema.index({ availableQuantity: 1 }, { name: 'idx_inventory_available' });
+inventorySchema.index({ materialCodeSnapshot: 1, warehouseLocation: 1 }, { name: 'idx_inventory_code_location' });
 
 export const Inventory =
   mongoose.models.Inventory || mongoose.model('Inventory', inventorySchema);

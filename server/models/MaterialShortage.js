@@ -139,6 +139,10 @@ materialShortageSchema.index(
   { shortageStatus: 1, priority: 1 },
   { name: 'idx_shortage_status_priority' }
 );
+materialShortageSchema.index(
+  { shortageStatus: 1, createdAt: -1 },
+  { name: 'idx_shortage_status_created' }
+);
 materialShortageSchema.index({ linkedPurchaseOrder: 1 }, { name: 'idx_shortage_linked_po' });
 
 export const MaterialShortage =

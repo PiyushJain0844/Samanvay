@@ -1,43 +1,127 @@
+import { lazy } from 'react';
 import { Route, Navigate } from 'react-router-dom';
 import { MainLayout } from '../layouts/MainLayout.jsx';
-import { DashboardPage } from '../pages/DashboardPage.jsx';
-import { SuppliersPage } from '../pages/suppliers/SuppliersPage.jsx';
-import { MaterialsPage } from '../pages/materials/MaterialsPage.jsx';
-import { MaterialDetailPage } from '../pages/materials/MaterialDetailPage.jsx';
-import { PurchaseOrdersPage } from '../pages/purchaseOrders/PurchaseOrdersPage.jsx';
-import { CreatePurchaseOrderPage } from '../pages/purchaseOrders/CreatePurchaseOrderPage.jsx';
-import { PurchaseOrderDetailPage } from '../pages/purchaseOrders/PurchaseOrderDetailPage.jsx';
-import { DispatchesPage } from '../pages/dispatches/DispatchesPage.jsx';
-import { CreateDispatchPage } from '../pages/dispatches/CreateDispatchPage.jsx';
-import { DispatchDetailPage } from '../pages/dispatches/DispatchDetailPage.jsx';
-import { GateArrivalsPage } from '../pages/gateArrivals/GateArrivalsPage.jsx';
-import { GateArrivalDetailPage } from '../pages/gateArrivals/GateArrivalDetailPage.jsx';
-import { GoodsReceiptsPage } from '../pages/goodsReceipts/GoodsReceiptsPage.jsx';
-import { CreateGoodsReceiptPage } from '../pages/goodsReceipts/CreateGoodsReceiptPage.jsx';
-import { GoodsReceiptDetailPage } from '../pages/goodsReceipts/GoodsReceiptDetailPage.jsx';
-import { QualityInspectionsPage } from '../pages/goodsReceipts/QualityInspectionsPage.jsx';
-import { DiscrepanciesPage } from '../pages/goodsReceipts/DiscrepanciesPage.jsx';
-import { InventoryPage } from '../pages/inventory/InventoryPage.jsx';
-import { StockLedgerPage } from '../pages/inventory/StockLedgerPage.jsx';
-import { InventoryAdjustmentsPage } from '../pages/inventory/InventoryAdjustmentsPage.jsx';
-import { InventoryLocationsPage } from '../pages/inventory/InventoryLocationsPage.jsx';
-import { ReservationsPage } from '../pages/inventory/ReservationsPage.jsx';
-import { ProductionRequirementsPage } from '../pages/production/ProductionRequirementsPage.jsx';
-import { CreateProductionRequirementPage } from '../pages/production/CreateProductionRequirementPage.jsx';
-import { ProductionRequirementDetailPage } from '../pages/production/ProductionRequirementDetailPage.jsx';
-import { ProductionReadinessPage } from '../pages/production/ProductionReadinessPage.jsx';
-import { ShortagesPage } from '../pages/production/ShortagesPage.jsx';
-import { ShortageDetailPage } from '../pages/production/ShortageDetailPage.jsx';
-import { AnalyticsPage } from '../pages/analytics/AnalyticsPage.jsx';
-import { ReportsExportPage } from '../pages/analytics/ReportsExportPage.jsx';
-import { NotificationsPage } from '../pages/notifications/NotificationsPage.jsx';
-import { AuditLogsPage } from '../pages/audit/AuditLogsPage.jsx';
-import { UsersPage } from '../pages/users/UsersPage.jsx';
-import { SettingsPage } from '../pages/settings/SettingsPage.jsx';
-import { AccountPage } from '../pages/AccountPage.jsx';
-import { NotFoundPage } from '../pages/NotFoundPage.jsx';
 import { ProtectedRouteGuard } from './ProtectedRouteGuard.jsx';
 import { ALL_NAV_ITEMS } from '../utils/navigation.js';
+
+function lazyPage(loader, exportName) {
+  return lazy(() => loader().then((m) => ({ default: m[exportName] })));
+}
+
+const DashboardPage = lazyPage(() => import('../pages/DashboardPage.jsx'), 'DashboardPage');
+const SuppliersPage = lazyPage(() => import('../pages/suppliers/SuppliersPage.jsx'), 'SuppliersPage');
+const MaterialsPage = lazyPage(() => import('../pages/materials/MaterialsPage.jsx'), 'MaterialsPage');
+const MaterialDetailPage = lazyPage(
+  () => import('../pages/materials/MaterialDetailPage.jsx'),
+  'MaterialDetailPage'
+);
+const PurchaseOrdersPage = lazyPage(
+  () => import('../pages/purchaseOrders/PurchaseOrdersPage.jsx'),
+  'PurchaseOrdersPage'
+);
+const CreatePurchaseOrderPage = lazyPage(
+  () => import('../pages/purchaseOrders/CreatePurchaseOrderPage.jsx'),
+  'CreatePurchaseOrderPage'
+);
+const PurchaseOrderDetailPage = lazyPage(
+  () => import('../pages/purchaseOrders/PurchaseOrderDetailPage.jsx'),
+  'PurchaseOrderDetailPage'
+);
+const DispatchesPage = lazyPage(
+  () => import('../pages/dispatches/DispatchesPage.jsx'),
+  'DispatchesPage'
+);
+const CreateDispatchPage = lazyPage(
+  () => import('../pages/dispatches/CreateDispatchPage.jsx'),
+  'CreateDispatchPage'
+);
+const DispatchDetailPage = lazyPage(
+  () => import('../pages/dispatches/DispatchDetailPage.jsx'),
+  'DispatchDetailPage'
+);
+const GateArrivalsPage = lazyPage(
+  () => import('../pages/gateArrivals/GateArrivalsPage.jsx'),
+  'GateArrivalsPage'
+);
+const GateArrivalDetailPage = lazyPage(
+  () => import('../pages/gateArrivals/GateArrivalDetailPage.jsx'),
+  'GateArrivalDetailPage'
+);
+const GoodsReceiptsPage = lazyPage(
+  () => import('../pages/goodsReceipts/GoodsReceiptsPage.jsx'),
+  'GoodsReceiptsPage'
+);
+const CreateGoodsReceiptPage = lazyPage(
+  () => import('../pages/goodsReceipts/CreateGoodsReceiptPage.jsx'),
+  'CreateGoodsReceiptPage'
+);
+const GoodsReceiptDetailPage = lazyPage(
+  () => import('../pages/goodsReceipts/GoodsReceiptDetailPage.jsx'),
+  'GoodsReceiptDetailPage'
+);
+const QualityInspectionsPage = lazyPage(
+  () => import('../pages/goodsReceipts/QualityInspectionsPage.jsx'),
+  'QualityInspectionsPage'
+);
+const DiscrepanciesPage = lazyPage(
+  () => import('../pages/goodsReceipts/DiscrepanciesPage.jsx'),
+  'DiscrepanciesPage'
+);
+const InventoryPage = lazyPage(() => import('../pages/inventory/InventoryPage.jsx'), 'InventoryPage');
+const StockLedgerPage = lazyPage(
+  () => import('../pages/inventory/StockLedgerPage.jsx'),
+  'StockLedgerPage'
+);
+const InventoryAdjustmentsPage = lazyPage(
+  () => import('../pages/inventory/InventoryAdjustmentsPage.jsx'),
+  'InventoryAdjustmentsPage'
+);
+const InventoryLocationsPage = lazyPage(
+  () => import('../pages/inventory/InventoryLocationsPage.jsx'),
+  'InventoryLocationsPage'
+);
+const ReservationsPage = lazyPage(
+  () => import('../pages/inventory/ReservationsPage.jsx'),
+  'ReservationsPage'
+);
+const ProductionRequirementsPage = lazyPage(
+  () => import('../pages/production/ProductionRequirementsPage.jsx'),
+  'ProductionRequirementsPage'
+);
+const CreateProductionRequirementPage = lazyPage(
+  () => import('../pages/production/CreateProductionRequirementPage.jsx'),
+  'CreateProductionRequirementPage'
+);
+const ProductionRequirementDetailPage = lazyPage(
+  () => import('../pages/production/ProductionRequirementDetailPage.jsx'),
+  'ProductionRequirementDetailPage'
+);
+const ProductionReadinessPage = lazyPage(
+  () => import('../pages/production/ProductionReadinessPage.jsx'),
+  'ProductionReadinessPage'
+);
+const ShortagesPage = lazyPage(
+  () => import('../pages/production/ShortagesPage.jsx'),
+  'ShortagesPage'
+);
+const ShortageDetailPage = lazyPage(
+  () => import('../pages/production/ShortageDetailPage.jsx'),
+  'ShortageDetailPage'
+);
+const AnalyticsPage = lazyPage(() => import('../pages/analytics/AnalyticsPage.jsx'), 'AnalyticsPage');
+const ReportsExportPage = lazyPage(
+  () => import('../pages/analytics/ReportsExportPage.jsx'),
+  'ReportsExportPage'
+);
+const NotificationsPage = lazyPage(
+  () => import('../pages/notifications/NotificationsPage.jsx'),
+  'NotificationsPage'
+);
+const AuditLogsPage = lazyPage(() => import('../pages/audit/AuditLogsPage.jsx'), 'AuditLogsPage');
+const UsersPage = lazyPage(() => import('../pages/users/UsersPage.jsx'), 'UsersPage');
+const SettingsPage = lazyPage(() => import('../pages/settings/SettingsPage.jsx'), 'SettingsPage');
+const AccountPage = lazyPage(() => import('../pages/AccountPage.jsx'), 'AccountPage');
+const NotFoundPage = lazyPage(() => import('../pages/NotFoundPage.jsx'), 'NotFoundPage');
 
 const moduleByKey = Object.fromEntries(ALL_NAV_ITEMS.map((item) => [item.key, item]));
 

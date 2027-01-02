@@ -11,6 +11,7 @@ import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { MaterialShortage } from '../models/MaterialShortage.js';
 import { User } from '../models/User.js';
 import { AppError } from '../utils/AppError.js';
+import { applyLean } from '../utils/dbHelpers.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -29,7 +30,7 @@ async function queryModelSafe(Model, filter, selectFields, sortSpec, skip, limit
     return { docs: [], total: 0 };
   }
   const [docs, total] = await Promise.all([
-    Model.find(filter).select(selectFields).sort(sortSpec).skip(skip).limit(limit),
+    applyLean(Model.find(filter).select(selectFields).sort(sortSpec).skip(skip).limit(limit)),
     canQueryModel({ find: Model.countDocuments })
       ? Model.countDocuments(filter)
       : Promise.resolve(0),

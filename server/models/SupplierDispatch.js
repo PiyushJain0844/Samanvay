@@ -224,6 +224,8 @@ supplierDispatchSchema.index({ dispatchNumber: 1 }, { unique: true, name: 'uniq_
 supplierDispatchSchema.index({ purchaseOrder: 1, dispatchStatus: 1 }, { name: 'idx_dispatch_po_status' });
 supplierDispatchSchema.index({ supplier: 1, expectedArrivalDate: 1 }, { name: 'idx_dispatch_supplier_eta' });
 supplierDispatchSchema.index({ dispatchStatus: 1, expectedArrivalDate: 1 }, { name: 'idx_dispatch_status_eta' });
+supplierDispatchSchema.index({ dispatchStatus: 1, dispatchDate: -1 }, { name: 'idx_dispatch_status_date' });
+supplierDispatchSchema.index({ dispatchDate: -1 }, { name: 'idx_dispatch_date' });
 supplierDispatchSchema.index({ vehicleNumber: 1, dispatchStatus: 1 }, { name: 'idx_dispatch_vehicle_status' });
 
 export const SupplierDispatch =

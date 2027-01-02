@@ -181,6 +181,10 @@ stockTransactionSchema.index(
   { warehouseLocation: 1, transactionDate: -1 },
   { name: 'idx_stock_txn_location_date' }
 );
+stockTransactionSchema.index(
+  { transactionDate: -1 },
+  { name: 'idx_stock_txn_date' }
+);
 
 export const StockTransaction =
   mongoose.models.StockTransaction ||

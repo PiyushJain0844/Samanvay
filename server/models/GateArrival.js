@@ -164,6 +164,7 @@ const gateArrivalSchema = new mongoose.Schema(
 gateArrivalSchema.index({ gateEntryNumber: 1 }, { unique: true, name: 'uniq_gate_entry_number' });
 gateArrivalSchema.index({ status: 1, arrivalTime: -1 }, { name: 'idx_gate_status_arrival' });
 gateArrivalSchema.index({ arrivalStatus: 1, arrivalDateTime: -1 }, { name: 'idx_gate_arrival_status_dt' });
+gateArrivalSchema.index({ supplier: 1, arrivalDateTime: -1 }, { name: 'idx_gate_supplier_arrival' });
 gateArrivalSchema.index({ verificationStatus: 1 }, { name: 'idx_gate_verification_status' });
 gateArrivalSchema.index({ dispatch: 1 }, { name: 'idx_gate_dispatch' });
 gateArrivalSchema.index({ purchaseOrder: 1 }, { name: 'idx_gate_po' });

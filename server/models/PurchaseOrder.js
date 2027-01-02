@@ -225,6 +225,9 @@ const purchaseOrderSchema = new mongoose.Schema(
 purchaseOrderSchema.index({ poNumber: 1 }, { unique: true, name: 'uniq_po_number' });
 purchaseOrderSchema.index({ supplier: 1, status: 1 }, { name: 'idx_po_supplier_status' });
 purchaseOrderSchema.index({ status: 1, expectedDeliveryDate: 1 }, { name: 'idx_po_status_expected' });
+purchaseOrderSchema.index({ status: 1, orderDate: -1 }, { name: 'idx_po_status_order_date' });
+purchaseOrderSchema.index({ orderDate: -1 }, { name: 'idx_po_order_date' });
+purchaseOrderSchema.index({ updatedAt: -1 }, { name: 'idx_po_updated_at' });
 purchaseOrderSchema.index({ 'items.material': 1 }, { name: 'idx_po_items_material' });
 
 export const PurchaseOrder =

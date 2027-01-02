@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useMemo, useRef } from 'react';
 import { NavLink } from 'react-router-dom';
 import { X, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
 import { SamanvayLogo } from '../components/brand/SamanvayLogo.jsx';
@@ -9,20 +9,24 @@ import { useSidebar } from '../context/SidebarContext.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { cn } from '../utils/cn.js';
 
-function NavContent({ collapsed = false, onNavigate }) {
+const NavContent = memo(function NavContent({ collapsed = false, onNavigate }) {
   const { user, permissions } = useAuth();
 
-  const visibleGroups = NAVIGATION_GROUPS.map((group) => ({
-    ...group,
-    items: group.items.filter((item) =>
-      canAccessItem({
-        userRole: user?.role,
-        permissions: permissions.length > 0 ? permissions : undefined,
-        allowedRoles: item.allowedRoles,
-        requiredPermissions: permissions.length > 0 ? item.requiredPermissions : undefined,
-      })
-    ),
-  })).filter((group) => group.items.length > 0);
+  const visibleGroups = useMemo(
+    () =>
+      NAVIGATION_GROUPS.map((group) => ({
+        ...group,
+        items: group.items.filter((item) =>
+          canAccessItem({
+            userRole: user?.role,
+            permissions: permissions.length > 0 ? permissions : undefined,
+            allowedRoles: item.allowedRoles,
+            requiredPermissions: permissions.length > 0 ? item.requiredPermissions : undefined,
+          })
+        ),
+      })).filter((group) => group.items.length > 0),
+    [user?.role, permissions]
+  );
 
   return (
     <nav aria-label="Main navigation" className="flex-1 overflow-y-auto px-2.5 py-4 space-y-5">
@@ -83,7 +87,7 @@ function NavContent({ collapsed = false, onNavigate }) {
       ))}
     </nav>
   );
-}
+});
 
 export function Sidebar() {
   const { collapsed, toggleCollapsed, mobileOpen, closeMobile } = useSidebar();

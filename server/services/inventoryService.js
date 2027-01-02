@@ -5,7 +5,7 @@ import { StockTransaction } from '../models/StockTransaction.js';
 import { Material } from '../models/Material.js';
 import { WarehouseLocation } from '../models/WarehouseLocation.js';
 import { AppError } from '../utils/AppError.js';
-import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
+import { assertValidObjectId, withTransaction, applyLean } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
 import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
@@ -505,13 +505,20 @@ export async function listInventory(query = {}) {
 
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
-    Inventory.find(filter).sort({ materialCodeSnapshot: 1, warehouseLocation: 1 }).skip(skip).limit(limit),
+    applyLean(
+      Inventory.find(filter)
+        .sort({ materialCodeSnapshot: 1, warehouseLocation: 1 })
+        .skip(skip)
+        .limit(limit)
+    ),
     Inventory.countDocuments(filter),
   ]);
 
   const materialIds = [...new Set(items.map((i) => String(i.material)))];
   const materials = materialIds.length > 0
-    ? await Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+    ? await applyLean(
+        Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+      )
     : [];
   const matMap = new Map(materials.map((m) => [String(m._id), m]));
 
@@ -614,7 +621,7 @@ export async function listStockTransactions(query = {}) {
 
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
-    StockTransaction.find(filter).sort({ transactionDate: -1 }).skip(skip).limit(limit),
+    applyLean(StockTransaction.find(filter).sort({ transactionDate: -1 }).skip(skip).limit(limit)),
     StockTransaction.countDocuments(filter),
   ]);
 
@@ -752,7 +759,7 @@ export async function listWarehouseLocations(query = {}) {
 
   const skip = (page - 1) * limit;
   const [items, total] = await Promise.all([
-    WarehouseLocation.find(filter).sort({ locationCode: 1 }).skip(skip).limit(limit),
+    applyLean(WarehouseLocation.find(filter).sort({ locationCode: 1 }).skip(skip).limit(limit)),
     WarehouseLocation.countDocuments(filter),
   ]);
 
@@ -785,10 +792,12 @@ export async function updateWarehouseLocation(id, payload, actor) {
  * Warehouse-wise inventory summary grouped by locationCode prefix / warehouseLocation.
  */
 export async function getWarehouseSummary() {
-  const balances = await Inventory.find({});
+  const balances = await applyLean(Inventory.find({}));
   const materialIds = [...new Set(balances.map((b) => String(b.material)))];
   const materials = materialIds.length > 0
-    ? await Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+    ? await applyLean(
+        Material.find({ _id: { $in: materialIds } }).select('reorderLevel minimumStockLevel')
+      )
     : [];
   const matMap = new Map(materials.map((m) => [String(m._id), m]));
 
