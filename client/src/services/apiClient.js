@@ -1,6 +1,7 @@
 import axios from 'axios';
 
-const apiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const rawApiBaseUrl = import.meta.env.VITE_API_BASE_URL || '/api/v1';
+const apiBaseUrl = rawApiBaseUrl.replace(/\/+$/, '') || '/api/v1';
 
 let unauthorizedHandler = null;
 
