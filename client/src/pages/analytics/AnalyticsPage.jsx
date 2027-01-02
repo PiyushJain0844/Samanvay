@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Download } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { Button, ErrorState, Input, LoadingState } from '../../components/ui/index.js';
 import { BarChartCard, DonutChartCard, LineChartCard } from '../../components/charts/AnalyticsCharts.jsx';
 import { PageContainer } from '../../layouts/PageContainer.jsx';
@@ -75,9 +76,16 @@ export function AnalyticsPage() {
       title="Reports"
       description="Operational analytics and real-time plant performance visualizations across procurement, gate, warehouse, inventory, and production."
       actions={
-        <Button variant="secondary" size="sm" leftIcon={RefreshCw} onClick={loadAnalytics}>
-          Refresh
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/reports/exports">
+            <Button size="sm" leftIcon={Download}>
+              Export Center
+            </Button>
+          </Link>
+          <Button variant="secondary" size="sm" leftIcon={RefreshCw} onClick={loadAnalytics}>
+            Refresh
+          </Button>
+        </div>
       }
     >
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-surface-border pb-3">
