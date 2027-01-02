@@ -25,6 +25,7 @@ import reportRoutes from './routes/reportRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import auditLogRoutes from './routes/auditLogRoutes.js';
 import settingRoutes from './routes/settingRoutes.js';
+import searchRoutes from './routes/searchRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { bindRequestAuditContext } from './middleware/auditMiddleware.js';
@@ -90,6 +91,7 @@ export function createApp() {
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/audit-logs', auditLogRoutes);
   app.use('/api/settings', settingRoutes);
+  app.use('/api/search', searchRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);

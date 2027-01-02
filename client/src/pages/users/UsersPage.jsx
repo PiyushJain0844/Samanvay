@@ -101,7 +101,7 @@ export function UsersPage() {
         setUsers(res.users || []);
         setPagination(res.pagination || { page: 1, limit: 15, total: 0, totalPages: 1 });
       } catch (err) {
-        setError(extractApiError(err, 'Failed to load user directory.'));
+        setError(extractApiError(err).message || 'Failed to load user directory.');
       } finally {
         setLoading(false);
       }
@@ -159,7 +159,7 @@ export function UsersPage() {
       setCreateForm(INITIAL_CREATE_FORM);
       await fetchUsers(1);
     } catch (err) {
-      setCreateError(extractApiError(err, 'Failed to create user account.'));
+      setCreateError(extractApiError(err).message || 'Failed to create user account.');
     } finally {
       setCreating(false);
     }
@@ -184,7 +184,7 @@ export function UsersPage() {
       setEditUser(null);
       await fetchUsers(pagination.page);
     } catch (err) {
-      setEditError(extractApiError(err, 'Failed to update user account.'));
+      setEditError(extractApiError(err).message || 'Failed to update user account.');
     } finally {
       setSavingEdit(false);
     }
@@ -206,7 +206,7 @@ export function UsersPage() {
       setDetailUser(null);
       await fetchUsers(pagination.page);
     } catch (err) {
-      setStatusError(extractApiError(err, 'Unable to update account status.'));
+      setStatusError(extractApiError(err).message || 'Unable to update account status.');
     } finally {
       setUpdatingStatus(false);
     }

@@ -84,7 +84,7 @@ export function NotificationsPage() {
         setUnreadCount(res.unreadCount ?? 0);
         setPagination(res.pagination || { page: 1, limit: 15, total: 0, totalPages: 1 });
       } catch (err) {
-        setError(extractApiError(err, 'Failed to load notifications.'));
+        setError(extractApiError(err).message || 'Failed to load notifications.');
       } finally {
         setLoading(false);
       }
@@ -113,7 +113,7 @@ export function NotificationsPage() {
       );
       setUnreadCount(res?.unreadCount ?? Math.max(0, unreadCount - 1));
     } catch (err) {
-      setError(extractApiError(err, 'Failed to mark notification as read.'));
+      setError(extractApiError(err).message || 'Failed to mark notification as read.');
     }
   };
 
@@ -127,7 +127,7 @@ export function NotificationsPage() {
       );
       setUnreadCount(0);
     } catch (err) {
-      setError(extractApiError(err, 'Failed to mark all notifications as read.'));
+      setError(extractApiError(err).message || 'Failed to mark all notifications as read.');
     } finally {
       setMarkingAll(false);
     }

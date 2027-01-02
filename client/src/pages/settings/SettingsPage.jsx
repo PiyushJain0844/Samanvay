@@ -130,7 +130,7 @@ export function SettingsPage() {
       setSavedSettings(cloneSettings(data));
       setForm(cloneSettings(data));
     } catch (err) {
-      setLoadError(extractApiError(err, 'Failed to load application settings.'));
+      setLoadError(extractApiError(err).message || 'Failed to load application settings.');
     } finally {
       setLoading(false);
     }
@@ -275,7 +275,7 @@ export function SettingsPage() {
       setSaveSuccess('Global application configuration updated and recorded in audit logs.');
     } catch (err) {
       setShowConfirm(false);
-      setSaveError(extractApiError(err, 'Failed to save configuration changes.'));
+      setSaveError(extractApiError(err).message || 'Failed to save configuration changes.');
     } finally {
       setSaving(false);
     }

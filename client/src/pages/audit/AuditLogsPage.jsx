@@ -133,7 +133,7 @@ export function AuditLogsPage() {
         setAuditLogs(res.auditLogs || []);
         setPagination(res.pagination || { page: 1, limit: 25, total: 0, totalPages: 1 });
       } catch (err) {
-        setError(extractApiError(err, 'Failed to load audit logs.'));
+        setError(extractApiError(err).message || 'Failed to load audit logs.');
       } finally {
         setLoading(false);
       }

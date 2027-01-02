@@ -8,6 +8,7 @@ import {
 } from '../components/ui/index.js';
 import { SamanvayLogo } from '../components/brand/SamanvayLogo.jsx';
 import { NotificationBell } from '../components/notifications/NotificationBell.jsx';
+import { GlobalSearchBar } from '../components/search/GlobalSearchBar.jsx';
 import { useSidebar } from '../context/SidebarContext.jsx';
 import { useAuth } from '../hooks/useAuth.js';
 import { findRouteMetaByPath, PUBLIC_ROUTES } from '../utils/navigation.js';
@@ -78,6 +79,7 @@ export function Topbar() {
       </div>
 
       <div className="flex items-center gap-2 shrink-0">
+        <GlobalSearchBar />
         <NotificationBell />
 
         <div className="h-5 w-px bg-surface-border" aria-hidden="true" />

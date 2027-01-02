@@ -20,6 +20,7 @@ import reportRoutes from './reportRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import auditLogRoutes from './auditLogRoutes.js';
 import settingRoutes from './settingRoutes.js';
+import searchRoutes from './searchRoutes.js';
 
 const router = Router();
 
@@ -44,5 +45,6 @@ router.use('/reports', reportRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/audit-logs', auditLogRoutes);
 router.use('/settings', settingRoutes);
+router.use('/search', searchRoutes);
 
 export default router;
