@@ -141,3 +141,38 @@ Configure in **Vercel Project Settings -> Environment Variables** (see [client/.
 | Refreshing `/inventory` or `/purchase-orders/:id` returns Vercel `404` | Vercel Root Directory not set to `client` or missing `vercel.json` | Ensure Vercel Root Directory is `client` so [client/vercel.json](../client/vercel.json) is active |
 | Backend exits at startup or `/api/health` returns `503` | Invalid `MONGODB_URI` or Atlas Network Access blocking Render IPs | Whitelist Render outbound IPs in Atlas Network Access and confirm credentials/cluster host |
 | Rate limiter errors (`ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`) | Reverse proxy header ignored | Ensure `NODE_ENV=production` or `TRUST_PROXY=1` on Render |
+
+---
+
+## 7. Backend Deployment Status & Verification Checklist
+
+### Current Deployment Status (Repository-Verified)
+- **GitHub Source Repository:** Connected (`https://github.com/PiyushJain0844/Samanvay.git`), up to date on `main`.
+- **Render Web Service Status:** **Not yet deployed** (Render account authorization / CLI credentials are not available in this workspace; Blueprint ready at [render.yaml](../render.yaml) targeting `rootDir: server`, `buildCommand: npm ci --omit=dev`, `startCommand: npm start`, `healthCheckPath: /api/health`).
+- **MongoDB Atlas Status:** **Not yet connected** (no production `MONGODB_URI` or Atlas cluster credentials exist in this workspace; backend reads `MONGODB_URI` securely via [env.js](../server/config/env.js) and redacts URIs in logs via [db.js](../server/config/db.js)).
+- **Backend Live URL:** Pending Render deployment (`https://<your-render-service>.onrender.com`).
+
+### Post-Deploy Verification Commands (Run Once Render & Atlas Are Live)
+Replace `<RENDER_API_URL>` with your live Render URL and `<VERCEL_ORIGIN>` with your frontend origin:
+
+1. **Health & MongoDB Atlas Connectivity (`200 OK`, `database: "connected"`):**
+   ```bash
+   curl -s https://<RENDER_API_URL>/api/health
+   ```
+2. **Authentication & RBAC Enforcement (`401 AUTH_REQUIRED`):**
+   ```bash
+   curl -i https://<RENDER_API_URL>/api/v1/users
+   ```
+3. **CORS Origin Allowlist Enforcement (`403 CORS_FORBIDDEN`, no stack trace):**
+   ```bash
+   curl -i -H "Origin: https://unauthorized.example.com" https://<RENDER_API_URL>/api/health
+   ```
+4. **Allowed Origin & Login Flow:**
+   ```bash
+   curl -i -c cookies.txt -X POST https://<RENDER_API_URL>/api/v1/auth/login \
+     -H "Origin: https://<VERCEL_ORIGIN>" \
+     -H "Content-Type: application/json" \
+     -d '{"email":"<ADMIN_EMAIL>","password":"<ADMIN_PASSWORD>"}'
+   curl -i -b cookies.txt -H "Origin: https://<VERCEL_ORIGIN>" https://<RENDER_API_URL>/api/v1/auth/me
+   ```
+
