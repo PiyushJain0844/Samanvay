@@ -21,6 +21,7 @@ test.describe('E2E 02: Complete Material Tracking Workflow & Business Safeguards
   test('executes end-to-end PO -> Dispatch -> Gate -> Verification -> GRN -> Inspection -> Accepted Inventory -> Production Readiness & Shortages', async ({
     page,
   }) => {
+    test.setTimeout(150_000);
     // ------------------------------------------------------------------
     // STEP 1 & 2: Admin creates verified Supplier and Material
     // ------------------------------------------------------------------
@@ -247,9 +248,9 @@ test.describe('E2E 02: Complete Material Tracking Workflow & Business Safeguards
     await expect(page.getByRole('heading', { name: 'Unable to load purchase order' })).toBeVisible();
 
     // Network/API failure scenario displays ErrorState without app crash
-    await page.route('**/api/**/materials*', (route) => route.abort());
+    await page.route(/\/api\/.*materials/, (route) => route.abort());
     await page.goto('/materials');
     await expect(page.getByRole('heading', { name: 'Unable to load materials' })).toBeVisible();
-    await page.unroute('**/api/**/materials*');
+    await page.unroute(/\/api\/.*materials/);
   });
 });

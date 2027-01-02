@@ -14,12 +14,24 @@ export default defineConfig({
   globalTeardown: './globalTeardown.mjs',
   use: {
     baseURL: 'http://127.0.0.1:4173',
-    channel: 'chrome',
-    ...devices['Desktop Chrome'],
     headless: true,
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
     actionTimeout: 12_000,
     navigationTimeout: 20_000,
   },
+  projects: [
+    {
+      name: 'chrome',
+      use: { ...devices['Desktop Chrome'], channel: 'chrome' },
+    },
+    {
+      name: 'edge',
+      use: { ...devices['Desktop Edge'], channel: 'msedge' },
+    },
+    {
+      name: 'firefox',
+      use: { ...devices['Desktop Firefox'] },
+    },
+  ],
 });

@@ -24,14 +24,18 @@ export const reportService = {
     const match = contentDisposition.match(/filename="?([^"]+)"?/i);
     const filename = match ? match[1] : `samanvay_${category}.${format}`;
 
-    const blobUrl = window.URL.createObjectURL(new Blob([response.data]));
+    const contentType = response.headers?.['content-type'] || 'application/octet-stream';
+    const blobUrl = window.URL.createObjectURL(new Blob([response.data], { type: contentType }));
     const link = document.createElement('a');
     link.href = blobUrl;
     link.setAttribute('download', filename);
     document.body.appendChild(link);
     link.click();
-    link.remove();
-    window.URL.revokeObjectURL(blobUrl);
+    // Defer cleanup so Firefox completes reading the Blob stream before URL revocation
+    setTimeout(() => {
+      link.remove();
+      window.URL.revokeObjectURL(blobUrl);
+    }, 1000);
     return filename;
   },
 };

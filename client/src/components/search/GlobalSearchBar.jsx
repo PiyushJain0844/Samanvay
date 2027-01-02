@@ -151,8 +151,8 @@ export function GlobalSearchBar({ debounceMs = 250 }) {
       <div
         className={
           mobileOpen
-            ? 'fixed inset-x-3 top-2.5 z-50 sm:static sm:inset-auto sm:block sm:w-64 md:w-80'
-            : 'hidden sm:block sm:w-64 md:w-80'
+            ? 'fixed inset-x-3 top-2.5 z-50 sm:static sm:inset-auto sm:block sm:w-56 md:w-64 lg:w-80'
+            : 'hidden sm:block sm:w-56 md:w-64 lg:w-80'
         }
       >
         <div className="relative flex items-center">
@@ -210,7 +210,7 @@ export function GlobalSearchBar({ debounceMs = 250 }) {
           <div
             role="listbox"
             aria-label="Global search results"
-            className="absolute right-0 top-11 z-50 w-full min-w-[18rem] max-w-[92vw] overflow-hidden rounded-panel border border-surface-border bg-white shadow-dropdown sm:w-96"
+            className="absolute right-0 top-11 z-50 w-full max-w-[calc(100vw-1.5rem)] overflow-hidden rounded-panel border border-surface-border bg-white shadow-dropdown sm:w-96"
           >
             {loading && !results ? (
               <div className="flex items-center justify-center gap-2 px-4 py-6 text-xs text-ink-muted">

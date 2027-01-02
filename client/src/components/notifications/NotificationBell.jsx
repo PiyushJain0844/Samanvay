@@ -128,7 +128,8 @@ export function NotificationBell({ pollIntervalMs = 30000 }) {
   return (
     <DropdownMenu
       align="right"
-      menuClassName="w-80 sm:w-96"
+      mobileFullWidth
+      menuClassName="sm:w-96"
       trigger={
         <span
           aria-label="Notifications"

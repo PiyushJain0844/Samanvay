@@ -38,7 +38,7 @@ export function SamanvayLogo({ compact = false, showTagline = false, className }
             Samanvay
           </span>
           {showTagline && (
-            <span className="block truncate text-[11px] font-medium text-ink-muted">
+            <span className="block text-[11px] font-medium leading-snug text-ink-muted">
               Connecting Materials. Coordinating Production.
             </span>
           )}

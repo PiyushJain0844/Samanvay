@@ -5,6 +5,7 @@ import { cn } from '../../utils/cn.js';
 export function DropdownMenu({
   trigger,
   align = 'right',
+  mobileFullWidth = false,
   className,
   menuClassName,
   children,
@@ -50,8 +51,13 @@ export function DropdownMenu({
         <div
           role="menu"
           className={cn(
-            'absolute z-40 mt-2 min-w-[200px] max-w-[calc(100vw-1.5rem)] rounded-panel border border-surface-border bg-white py-1 shadow-popover',
-            align === 'right' ? 'right-0' : 'left-0',
+            'z-40 rounded-panel border border-surface-border bg-white py-1 shadow-popover',
+            mobileFullWidth
+              ? 'fixed left-3 right-3 top-14 max-w-none sm:absolute sm:left-auto sm:right-0 sm:top-auto sm:mt-2 sm:min-w-[200px] sm:max-w-[calc(100vw-1.5rem)]'
+              : cn(
+                  'absolute mt-2 min-w-[200px] max-w-[calc(100vw-1.5rem)]',
+                  align === 'right' ? 'right-0' : 'left-0'
+                ),
             menuClassName,
             className
           )}

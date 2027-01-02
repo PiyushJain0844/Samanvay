@@ -5,8 +5,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "playwright test",
-    "test:headed": "playwright test --headed",
+    "test": "playwright test --project=chrome",
+    "test:browsers": "playwright test --project=chrome --project=edge --project=firefox",
+    "test:headed": "playwright test --headed --project=chrome",
     "report": "playwright show-report"
   },
   "devDependencies": {

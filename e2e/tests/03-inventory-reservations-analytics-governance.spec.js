@@ -175,5 +175,6 @@ test.describe('E2E 03: Reservations, Adjustments, Readiness Recalculation, Searc
     await page.getByRole('button', { name: 'Export CSV' }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/samanvay_inventory_.*\.csv$/);
+    await download.path().catch(() => null);
   });
 });

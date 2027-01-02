@@ -74,7 +74,16 @@ export async function closeSeedDbConnection() {
 }
 
 export async function loginViaUi(page, email, password) {
-  await page.goto('/login');
+  const currentPath = (() => {
+    try {
+      return new URL(page.url()).pathname;
+    } catch {
+      return '';
+    }
+  })();
+  if (!currentPath.startsWith('/login')) {
+    await page.goto('/login');
+  }
   await page.getByLabel(/Work Email/i).fill(email);
   await page.getByRole('textbox', { name: /Password/i }).fill(password);
   await page.getByRole('button', { name: 'Sign In' }).click();
