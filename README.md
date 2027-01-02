@@ -318,6 +318,7 @@ Samanvay/
 - [Demonstration & Evaluation Guide](docs/DEMO_GUIDE.md)
 - [CI Pipeline](docs/CI_PIPELINE.md)
 - [Final QA Report](docs/FINAL_QA_REPORT.md)
+- [Project Release Report](docs/PROJECT_RELEASE_REPORT.md)
 
 ---
 
