@@ -26,6 +26,7 @@ export const AUDIT_MODULES = Object.freeze([
   'inventory',
   'production',
   'shortages',
+  'settings',
   'system',
 ]);
 

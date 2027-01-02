@@ -20,6 +20,41 @@ vi.mock('../services/dashboardService.js', () => ({
   },
 }));
 
+vi.mock('../services/settingService.js', () => ({
+  settingService: {
+    get: vi.fn().mockResolvedValue({
+      key: 'global',
+      organisation: {
+        organisationName: 'Samanvay Manufacturing',
+        plantName: 'Main Plant',
+        address: 'Industrial Estate',
+        contactEmail: 'ops@samanvay.local',
+        contactPhone: '+91 20 0000 0000',
+      },
+      operational: {
+        defaultWarehouse: 'MAIN',
+        supportedMaterialUnits: ['PCS', 'KG'],
+        purchaseOrderNumbering: { prefix: 'PO', separator: '-', includeYear: true, sequenceDigits: 4 },
+        goodsReceiptNumbering: { prefix: 'GRN', separator: '-', includeYear: true, sequenceDigits: 4 },
+        requireDualControlForPoApproval: true,
+        autoRecalculateReadinessOnStockChange: true,
+      },
+      notifications: {
+        inAppEnabled: true,
+        enabledCategories: ['purchase_order_created'],
+        pollingIntervalSeconds: 30,
+        lowStockAlertThresholdPercent: 100,
+      },
+      application: {
+        dateFormat: 'DD/MM/YYYY',
+        timeZone: 'Asia/Kolkata',
+        defaultPaginationSize: 20,
+      },
+    }),
+    update: vi.fn(),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',
@@ -90,7 +125,7 @@ describe('Samanvay application shell', () => {
     }
   });
 
-  it('navigates to module placeholder page and highlights active sidebar link', async () => {
+  it('navigates to Settings module and highlights active sidebar link', async () => {
     render(<App />);
 
     await waitFor(() => {
@@ -100,7 +135,7 @@ describe('Samanvay application shell', () => {
     const link = screen.getAllByRole('link', { name: 'Settings' })[0];
     fireEvent.click(link);
     expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
-    expect(screen.getByText('Settings is not active yet')).toBeInTheDocument();
+    expect(await screen.findByText('Organisation Settings')).toBeInTheDocument();
     expect(link).toHaveAttribute('aria-current', 'page');
   });
 

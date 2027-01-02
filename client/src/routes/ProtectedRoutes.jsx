@@ -33,7 +33,7 @@ import { ReportsExportPage } from '../pages/analytics/ReportsExportPage.jsx';
 import { NotificationsPage } from '../pages/notifications/NotificationsPage.jsx';
 import { AuditLogsPage } from '../pages/audit/AuditLogsPage.jsx';
 import { UsersPage } from '../pages/users/UsersPage.jsx';
-import { ModulePlaceholderPage } from '../pages/ModulePlaceholderPage.jsx';
+import { SettingsPage } from '../pages/settings/SettingsPage.jsx';
 import { AccountPage } from '../pages/AccountPage.jsx';
 import { NotFoundPage } from '../pages/NotFoundPage.jsx';
 import { ProtectedRouteGuard } from './ProtectedRouteGuard.jsx';
@@ -127,10 +127,7 @@ export function renderProtectedRoutes() {
 
         {/* Administrative route group */}
         <Route element={<ProtectedRouteGuard allowedRoles={['admin', 'plant_manager']} />}>
-          <Route
-            path="/settings"
-            element={<ModulePlaceholderPage item={moduleByKey.settings} />}
-          />
+          <Route path="/settings" element={<SettingsPage />} />
           <Route path="/audit-logs" element={<AuditLogsPage />} />
         </Route>
         <Route element={<ProtectedRouteGuard allowedRoles={['admin']} />}>

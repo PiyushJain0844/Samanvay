@@ -194,6 +194,41 @@ vi.mock('../services/userService.js', () => ({
   },
 }));
 
+vi.mock('../services/settingService.js', () => ({
+  settingService: {
+    get: vi.fn().mockResolvedValue({
+      key: 'global',
+      organisation: {
+        organisationName: 'Samanvay Manufacturing',
+        plantName: 'Main Plant',
+        address: 'Industrial Estate',
+        contactEmail: 'ops@samanvay.local',
+        contactPhone: '+91 20 0000 0000',
+      },
+      operational: {
+        defaultWarehouse: 'MAIN',
+        supportedMaterialUnits: ['PCS', 'KG'],
+        purchaseOrderNumbering: { prefix: 'PO', separator: '-', includeYear: true, sequenceDigits: 4 },
+        goodsReceiptNumbering: { prefix: 'GRN', separator: '-', includeYear: true, sequenceDigits: 4 },
+        requireDualControlForPoApproval: true,
+        autoRecalculateReadinessOnStockChange: true,
+      },
+      notifications: {
+        inAppEnabled: true,
+        enabledCategories: ['purchase_order_created'],
+        pollingIntervalSeconds: 30,
+        lowStockAlertThresholdPercent: 100,
+      },
+      application: {
+        dateFormat: 'DD/MM/YYYY',
+        timeZone: 'Asia/Kolkata',
+        defaultPaginationSize: 20,
+      },
+    }),
+    update: vi.fn(),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',

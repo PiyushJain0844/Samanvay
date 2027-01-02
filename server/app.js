@@ -24,6 +24,7 @@ import analyticsRoutes from './routes/analyticsRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
 import auditLogRoutes from './routes/auditLogRoutes.js';
+import settingRoutes from './routes/settingRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
 import { bindRequestAuditContext } from './middleware/auditMiddleware.js';
@@ -88,6 +89,7 @@ export function createApp() {
   app.use('/api/reports', reportRoutes);
   app.use('/api/notifications', notificationRoutes);
   app.use('/api/audit-logs', auditLogRoutes);
+  app.use('/api/settings', settingRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);

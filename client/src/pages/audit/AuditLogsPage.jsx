@@ -39,6 +39,7 @@ const MODULE_OPTIONS = [
   { value: 'inventory', label: 'Inventory' },
   { value: 'production', label: 'Production' },
   { value: 'shortages', label: 'Material Shortages' },
+  { value: 'settings', label: 'Settings' },
   { value: 'system', label: 'System' },
 ];
 
