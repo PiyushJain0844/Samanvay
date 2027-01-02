@@ -8,6 +8,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId, withTransaction } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -303,6 +304,46 @@ export async function applyStockMovement(
       );
     }
     throw err;
+  }
+
+  const actionByTxn = {
+    goods_receipt_in: 'STOCK_INCREASED',
+    transfer_in: 'STOCK_INCREASED',
+    adjustment_in: 'MANUAL_STOCK_ADJUSTMENT',
+    adjustment_out: 'MANUAL_STOCK_ADJUSTMENT',
+    reservation: 'STOCK_RESERVED',
+    reservation_release: 'STOCK_RESERVATION_RELEASED',
+    consumption: 'STOCK_CONSUMED',
+    transfer_out: 'STOCK_DECREASED',
+  };
+  const auditEntry = {
+    eventType: 'inventory',
+    module: 'inventory',
+    action: actionByTxn[transactionType] || `STOCK_${transactionType.toUpperCase()}`,
+    actor,
+    entityType: 'Inventory',
+    entityId: balance._id,
+    entityReference: `${materialCodeSnapshot}@${loc}`,
+    previousValues: {
+      totalQuantity: prevTotal,
+      reservedQuantity: prevReserved,
+      availableQuantity: prevAvailable,
+    },
+    newValues: {
+      totalQuantity: nextTotal,
+      reservedQuantity: nextReserved,
+      availableQuantity: nextAvailable,
+      quantityDelta: qty,
+      transactionType,
+      transactionNumber: createdTxn.transactionNumber,
+      warehouseLocation: loc,
+    },
+    description: `${transactionType} of ${qty} ${unitOfMeasurement} for ${materialCodeSnapshot} at ${loc} (${remarks || 'stock movement'}).`,
+  };
+  if (session) {
+    await recordAuditLog(auditEntry, { session });
+  } else {
+    await safeRecordAuditLog(auditEntry);
   }
 
   if (nextAvailable < prevAvailable || nextAvailable <= 0) {

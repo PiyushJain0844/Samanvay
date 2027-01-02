@@ -12,6 +12,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -159,6 +160,23 @@ export async function syncShortagesFromReadiness(requirementId, actor) {
             eventBaseKey: `shortage:${evaluation.requirementId}:${mat.material}:${now.toISOString().slice(0, 10)}`,
           })
         );
+        await safeRecordAuditLog({
+          eventType: 'production',
+          module: 'shortages',
+          action: 'SHORTAGE_CREATED',
+          actor,
+          entityType: 'MaterialShortage',
+          entityId: created._id,
+          entityReference: created.shortageNumber,
+          newValues: {
+            shortageNumber: created.shortageNumber,
+            requirementNumber: evaluation.requirementNumber,
+            materialCode: mat.materialCodeSnapshot,
+            shortageQuantity: mat.shortageQuantity,
+            priority: nextPriority,
+          },
+          description: `Material shortage ${created.shortageNumber} (${mat.shortageQuantity} ${mat.unitOfMeasurement}) logged for ${evaluation.requirementNumber}.`,
+        });
         results.push(serializeShortage(created));
       }
     } else if (existingActive) {
@@ -391,6 +409,24 @@ export async function resolveShortage(id, payload, actor) {
     timestamp: now,
   });
   await doc.save();
+
+  await safeRecordAuditLog({
+    eventType: 'production',
+    module: 'shortages',
+    action: 'SHORTAGE_RESOLVED',
+    actor,
+    entityType: 'MaterialShortage',
+    entityId: doc._id,
+    entityReference: doc.shortageNumber,
+    previousValues: { shortageStatus: prevStatus, shortageQuantity: doc.shortageQuantity },
+    newValues: {
+      shortageStatus: 'resolved',
+      resolutionAction: payload.resolutionAction,
+      remarks: payload.remarks,
+      resolvedAt: now,
+    },
+    description: `Material shortage ${doc.shortageNumber} resolved via ${payload.resolutionAction}.`,
+  });
 
   return serializeShortage(doc);
 }

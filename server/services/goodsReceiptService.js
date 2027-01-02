@@ -5,6 +5,7 @@ import { PurchaseOrder } from '../models/PurchaseOrder.js';
 import { postAcceptedGrnToInventory } from './inventoryService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -308,6 +309,23 @@ export async function createGoodsReceipt(payload, actor) {
     ],
   });
 
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'goods_receipts',
+    action: 'GRN_CREATED',
+    actor,
+    entityType: 'GoodsReceipt',
+    entityId: grn._id,
+    entityReference: grn.grnNumber,
+    newValues: {
+      grnNumber: grn.grnNumber,
+      poNumber: grn.poNumberSnapshot,
+      receiptStatus: grn.receiptStatus,
+      itemCount: grn.items?.length || 0,
+    },
+    description: `Draft Goods Receipt ${grn.grnNumber} prepared for ${grn.poNumberSnapshot}.`,
+  });
+
   return serializeGoodsReceipt(grn);
 }
 
@@ -549,6 +567,24 @@ export async function postGoodsReceipt(id, payload, actor) {
   const inventoryResult = await postAcceptedGrnToInventory(posted, actor, {
     warehouseLocation: payload?.warehouseLocation || 'MAIN',
     postedAt: now,
+  });
+
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'goods_receipts',
+    action: 'GRN_POSTED',
+    actor,
+    entityType: 'GoodsReceipt',
+    entityId: posted._id,
+    entityReference: posted.grnNumber,
+    previousValues: { receiptStatus: previousStatus },
+    newValues: {
+      receiptStatus: 'posted',
+      postedAt: now,
+      warehouseLocation: inventoryResult.warehouseLocation,
+      postedTransactions: inventoryResult.postedTransactions?.length || 0,
+    },
+    description: `Goods Receipt ${posted.grnNumber} posted; accepted stock credited to inventory.`,
   });
 
   return {

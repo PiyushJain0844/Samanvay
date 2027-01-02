@@ -2,6 +2,7 @@ import { Material } from '../models/Material.js';
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -118,7 +119,20 @@ export async function createMaterial(payload, actorId) {
     updatedBy: actorId,
   });
 
-  return serializeMaterial(material, { includePricing: true });
+  const serialized = serializeMaterial(material, { includePricing: true });
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'materials',
+    action: 'MATERIAL_CREATED',
+    actor: { id: actorId },
+    entityType: 'Material',
+    entityId: material._id,
+    entityReference: material.materialCode,
+    newValues: serialized,
+    description: `Material ${material.materialCode} (${material.materialName}) created.`,
+  });
+
+  return serialized;
 }
 
 export async function listMaterials(query = {}, { includePricing = true } = {}) {
@@ -227,9 +241,25 @@ export async function updateMaterial(id, payload, actorId) {
     updateData.alternativeSuppliers = refs.alternativeSuppliers;
   }
 
+  const previousValues = Object.fromEntries(
+    Object.keys(updateData).map((key) => [key, material[key]])
+  );
   Object.assign(material, updateData);
   material.updatedBy = actorId;
   await material.save();
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'materials',
+    action: 'MATERIAL_UPDATED',
+    actor: { id: actorId },
+    entityType: 'Material',
+    entityId: material._id,
+    entityReference: material.materialCode,
+    previousValues,
+    newValues: updateData,
+    description: `Material ${material.materialCode} (${material.materialName}) updated.`,
+  });
 
   return serializeMaterial(material, { includePricing: true });
 }
@@ -241,9 +271,23 @@ export async function updateMaterialStatus(id, status, actorId) {
     throw AppError.notFound('Material not found.');
   }
 
+  const prevStatus = material.status;
   material.status = status;
   material.updatedBy = actorId;
   await material.save();
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'materials',
+    action: 'MATERIAL_STATUS_CHANGED',
+    actor: { id: actorId },
+    entityType: 'Material',
+    entityId: material._id,
+    entityReference: material.materialCode,
+    previousValues: { status: prevStatus },
+    newValues: { status },
+    description: `Material ${material.materialCode} status changed from "${prevStatus}" to "${status}".`,
+  });
 
   return serializeMaterial(material, { includePricing: true });
 }

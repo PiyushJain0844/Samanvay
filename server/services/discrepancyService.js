@@ -7,6 +7,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -136,6 +137,24 @@ export async function createDiscrepancy(payload, actor) {
       eventBaseKey: `discrepancy:created:${discrepancy._id}`,
     })
   );
+
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'discrepancies',
+    action: 'DISCREPANCY_CREATED',
+    actor,
+    entityType: 'MaterialDiscrepancy',
+    entityId: discrepancy._id,
+    entityReference: discrepancy.discrepancyNumber,
+    newValues: {
+      discrepancyNumber: discrepancy.discrepancyNumber,
+      discrepancyType: discrepancy.discrepancyType,
+      affectedQuantity: discrepancy.affectedQuantity,
+      severity: discrepancy.severity,
+      resolutionStatus: 'open',
+    },
+    description: `Material discrepancy ${discrepancy.discrepancyNumber} reported on ${discrepancy.grnNumberSnapshot}.`,
+  });
 
   return serializeDiscrepancy(discrepancy);
 }
@@ -275,5 +294,23 @@ export async function resolveDiscrepancy(id, payload, actor) {
   });
 
   await discrepancy.save();
+
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'discrepancies',
+    action: 'DISCREPANCY_RESOLVED',
+    actor,
+    entityType: 'MaterialDiscrepancy',
+    entityId: discrepancy._id,
+    entityReference: discrepancy.discrepancyNumber,
+    previousValues: { resolutionStatus: previousStatus },
+    newValues: {
+      resolutionStatus: 'resolved',
+      resolutionRemarks: payload.resolutionRemarks,
+      resolvedAt: now,
+    },
+    description: `Material discrepancy ${discrepancy.discrepancyNumber} resolved.`,
+  });
+
   return serializeDiscrepancy(discrepancy);
 }

@@ -22,8 +22,10 @@ import dashboardRoutes from './routes/dashboardRoutes.js';
 import analyticsRoutes from './routes/analyticsRoutes.js';
 import reportRoutes from './routes/reportRoutes.js';
 import notificationRoutes from './routes/notificationRoutes.js';
+import auditLogRoutes from './routes/auditLogRoutes.js';
 import apiRoutes from './routes/index.js';
 import { createRequestLogger } from './middleware/requestLogger.js';
+import { bindRequestAuditContext } from './middleware/auditMiddleware.js';
 import {
   requestIdMiddleware,
   notFoundHandler,
@@ -36,6 +38,7 @@ export function createApp() {
 
   app.disable('x-powered-by');
   app.use(requestIdMiddleware);
+  app.use(bindRequestAuditContext);
   app.use(helmet());
   app.use(
     cors({
@@ -82,6 +85,7 @@ export function createApp() {
   app.use('/api/analytics', analyticsRoutes);
   app.use('/api/reports', reportRoutes);
   app.use('/api/notifications', notificationRoutes);
+  app.use('/api/audit-logs', auditLogRoutes);
   app.use('/api/v1', apiRoutes);
 
   app.use(notFoundHandler);

@@ -97,10 +97,10 @@ describe('Samanvay application shell', () => {
       expect(screen.getByRole('heading', { name: 'Platform Overview' })).toBeInTheDocument();
     });
 
-    const link = screen.getAllByRole('link', { name: 'Audit Logs' })[0];
+    const link = screen.getAllByRole('link', { name: 'User Management' })[0];
     fireEvent.click(link);
-    expect(screen.getByRole('heading', { name: 'Audit Logs' })).toBeInTheDocument();
-    expect(screen.getByText('Audit Logs is not active yet')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'User Management' })).toBeInTheDocument();
+    expect(screen.getByText('User Management is not active yet')).toBeInTheDocument();
     expect(link).toHaveAttribute('aria-current', 'page');
   });
 

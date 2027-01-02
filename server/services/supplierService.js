@@ -1,6 +1,7 @@
 import { Supplier } from '../models/Supplier.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -82,7 +83,20 @@ export async function createSupplier(payload, actorId) {
     updatedBy: actorId,
   });
 
-  return serializeSupplier(supplier, { includeCommercial: true });
+  const serialized = serializeSupplier(supplier, { includeCommercial: true });
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'suppliers',
+    action: 'SUPPLIER_CREATED',
+    actor: { id: actorId },
+    entityType: 'Supplier',
+    entityId: supplier._id,
+    entityReference: supplier.supplierCode,
+    newValues: serialized,
+    description: `Supplier ${supplier.supplierCode} (${supplier.companyName}) created.`,
+  });
+
+  return serialized;
 }
 
 export async function listSuppliers(query = {}, { includeCommercial = true } = {}) {
@@ -160,9 +174,25 @@ export async function updateSupplier(id, payload, actorId) {
     excludeId: supplier._id,
   });
 
+  const previousValues = Object.fromEntries(
+    Object.keys(payload).map((key) => [key, supplier[key]])
+  );
   Object.assign(supplier, payload);
   supplier.updatedBy = actorId;
   await supplier.save();
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'suppliers',
+    action: 'SUPPLIER_UPDATED',
+    actor: { id: actorId },
+    entityType: 'Supplier',
+    entityId: supplier._id,
+    entityReference: supplier.supplierCode,
+    previousValues,
+    newValues: payload,
+    description: `Supplier ${supplier.supplierCode} (${supplier.companyName}) profile updated.`,
+  });
 
   return serializeSupplier(supplier, { includeCommercial: true });
 }
@@ -175,9 +205,23 @@ export async function updateSupplierStatus(id, status, actorId) {
     throw AppError.notFound('Supplier not found.');
   }
 
+  const prevStatus = supplier.status;
   supplier.status = status;
   supplier.updatedBy = actorId;
   await supplier.save();
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'suppliers',
+    action: 'SUPPLIER_STATUS_CHANGED',
+    actor: { id: actorId },
+    entityType: 'Supplier',
+    entityId: supplier._id,
+    entityReference: supplier.supplierCode,
+    previousValues: { status: prevStatus },
+    newValues: { status },
+    description: `Supplier ${supplier.supplierCode} status changed from "${prevStatus}" to "${status}".`,
+  });
 
   return serializeSupplier(supplier, { includeCommercial: true });
 }

@@ -1,11 +1,33 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
+
+const auditContextStorage = new AsyncLocalStorage();
+
+export function getRequestAuditMeta() {
+  return auditContextStorage.getStore() || {};
+}
+
 /**
- * Prepares sanitized audit metadata on the request object for sensitive routes.
- * Future service layers persist this context alongside domain writes inside
- * MongoDB transactions without ever logging passwords, tokens, or cookies.
+ * Binds request transport metadata (IP, User-Agent, Request ID) into AsyncLocalStorage
+ * so service-layer audit entries capture client origin safely without coupling services to Express.
+ */
+export function bindRequestAuditContext(req, res, next) {
+  const store = {
+    ipAddress: req.ip || null,
+    userAgent: req.get('user-agent') || null,
+    requestId: res.locals?.requestId || null,
+    actorId: null,
+    actorRole: null,
+  };
+  return auditContextStorage.run(store, () => next());
+}
+
+/**
+ * Prepares sanitized audit metadata on the request object for sensitive routes
+ * and enriches the active AsyncLocalStorage context with the authenticated actor.
  */
 export function prepareAuditContext(action, module) {
   return (req, res, next) => {
-    req.auditContext = {
+    const context = {
       action,
       module,
       actorId: req.auth?.userId || null,
@@ -15,6 +37,16 @@ export function prepareAuditContext(action, module) {
       userAgent: req.get('user-agent') || null,
       timestamp: new Date().toISOString(),
     };
+    req.auditContext = context;
+
+    const currentStore = auditContextStorage.getStore();
+    if (currentStore) {
+      currentStore.action = action;
+      currentStore.module = module;
+      currentStore.actorId = context.actorId;
+      currentStore.actorRole = context.actorRole;
+    }
+
     next();
   };
 }

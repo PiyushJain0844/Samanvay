@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 const DISPATCHABLE_PO_STATUSES = ['approved', 'partially_dispatched', 'partially_received'];
 const LOCKED_DISPATCH_STATUSES = ['arrived_at_gate', 'completed', 'cancelled'];
@@ -228,6 +229,24 @@ export async function createDispatch(payload, actor) {
     })
   );
 
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'dispatches',
+    action: 'DISPATCH_CREATED',
+    actor,
+    entityType: 'SupplierDispatch',
+    entityId: dispatch._id,
+    entityReference: dispatch.dispatchNumber,
+    newValues: {
+      dispatchNumber: dispatch.dispatchNumber,
+      poNumber: dispatch.poNumberSnapshot,
+      vehicleNumber: dispatch.vehicleNumber,
+      dispatchStatus: dispatch.dispatchStatus,
+      totalPackages: dispatch.totalPackages,
+    },
+    description: `Supplier Dispatch ${dispatch.dispatchNumber} created against ${dispatch.poNumberSnapshot}.`,
+  });
+
   return serializeDispatch(dispatch);
 }
 
@@ -342,6 +361,9 @@ export async function updateDispatch(id, payload, actor) {
   }
 
   const previousExpectedArrival = dispatch.expectedArrivalDate;
+  const previousValues = Object.fromEntries(
+    Object.keys(payload).map((key) => [key, dispatch[key]])
+  );
   Object.assign(dispatch, payload);
   dispatch.updatedBy = actor.id;
   dispatch.history.push({
@@ -355,6 +377,19 @@ export async function updateDispatch(id, payload, actor) {
     timestamp: new Date(),
   });
   await dispatch.save();
+
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'dispatches',
+    action: 'DISPATCH_UPDATED',
+    actor,
+    entityType: 'SupplierDispatch',
+    entityId: dispatch._id,
+    entityReference: dispatch.dispatchNumber,
+    previousValues,
+    newValues: payload,
+    description: `Supplier Dispatch ${dispatch.dispatchNumber} details updated.`,
+  });
 
   const delayedEta =
     payload.expectedArrivalDate &&
@@ -429,6 +464,19 @@ export async function markDispatchInTransit(id, actor, { comment = '' } = {}) {
       'DISPATCH_STATE_CONFLICT'
     );
   }
+
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'dispatches',
+    action: 'DISPATCH_MARKED_IN_TRANSIT',
+    actor,
+    entityType: 'SupplierDispatch',
+    entityId: updated._id,
+    entityReference: updated.dispatchNumber,
+    previousValues: { dispatchStatus: previousStatus },
+    newValues: { dispatchStatus: 'in_transit' },
+    description: `Dispatch ${updated.dispatchNumber} marked in_transit.`,
+  });
 
   return serializeDispatch(updated);
 }

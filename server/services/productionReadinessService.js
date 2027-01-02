@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -314,6 +315,23 @@ export async function recalculateRequirementReadiness(requirementId, actor) {
   });
   reqDoc.updatedBy = actor.id;
   await reqDoc.save();
+
+  await safeRecordAuditLog({
+    eventType: 'production',
+    module: 'production',
+    action: 'PRODUCTION_READINESS_RECALCULATED',
+    actor,
+    entityType: 'ProductionRequirement',
+    entityId: reqDoc._id,
+    entityReference: reqDoc.requirementNumber,
+    previousValues: { status: prevStatus },
+    newValues: {
+      status: reqDoc.status,
+      readinessStatus: evaluation.readinessStatus,
+      readinessPercentage: evaluation.readinessPercentage,
+    },
+    description: `Readiness recalculated for ${reqDoc.requirementNumber}: ${evaluation.readinessStatus} (${evaluation.readinessPercentage}%).`,
+  });
 
   if (reqDoc.status !== prevStatus || evaluation.readinessStatus === 'ready' || evaluation.readinessStatus === 'not_ready') {
     const isReady = evaluation.readinessStatus === 'ready';

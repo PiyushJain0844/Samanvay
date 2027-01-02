@@ -6,6 +6,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -232,6 +233,24 @@ export async function createPurchaseOrder(payload, actor) {
     actor,
     reason: 'Initial purchase order created.',
     timestamp: now,
+  });
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'purchase_orders',
+    action: initialStatus === 'pending_approval' ? 'PO_CREATED_AND_SUBMITTED' : 'PO_CREATED',
+    actor,
+    entityType: 'PurchaseOrder',
+    entityId: po._id,
+    entityReference: po.poNumber,
+    newValues: {
+      poNumber: po.poNumber,
+      supplierCode: po.supplierCodeSnapshot,
+      status: po.status,
+      totalAmount: po.totalAmount,
+      itemCount: po.items?.length || 0,
+    },
+    description: `Purchase Order ${po.poNumber} created in status "${po.status}".`,
   });
 
   if (initialStatus === 'pending_approval') {
@@ -536,6 +555,19 @@ export async function submitPurchaseOrder(id, actor, { comment = '' } = {}) {
     timestamp: now,
   });
 
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'purchase_orders',
+    action: 'PO_SUBMITTED',
+    actor,
+    entityType: 'PurchaseOrder',
+    entityId: updated._id,
+    entityReference: updated.poNumber,
+    previousValues: { status: previousStatus },
+    newValues: { status: 'pending_approval', comment },
+    description: `Purchase Order ${updated.poNumber} submitted for approval.`,
+  });
+
   await safeEmitNotification(() =>
     emitNotificationsForRoles({
       roles: [USER_ROLES.ADMIN, USER_ROLES.PLANT_MANAGER],
@@ -612,6 +644,19 @@ export async function approvePurchaseOrder(id, actor, { comment = '' } = {}) {
     timestamp: now,
   });
 
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'purchase_orders',
+    action: 'PO_APPROVED',
+    actor,
+    entityType: 'PurchaseOrder',
+    entityId: updated._id,
+    entityReference: updated.poNumber,
+    previousValues: { status: 'pending_approval' },
+    newValues: { status: 'approved', approvedAt: updated.approvedAt },
+    description: `Purchase Order ${updated.poNumber} approved.`,
+  });
+
   await safeEmitNotification(() =>
     emitNotificationsForRoles({
       roles: [USER_ROLES.PURCHASE_MANAGER, USER_ROLES.PLANT_MANAGER],
@@ -678,6 +723,19 @@ export async function rejectPurchaseOrder(id, actor, { reason }) {
     actor,
     reason,
     timestamp: now,
+  });
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'purchase_orders',
+    action: 'PO_REJECTED',
+    actor,
+    entityType: 'PurchaseOrder',
+    entityId: updated._id,
+    entityReference: updated.poNumber,
+    previousValues: { status: 'pending_approval' },
+    newValues: { status: 'rejected', rejectionReason: reason },
+    description: `Purchase Order ${updated.poNumber} rejected: ${reason}`,
   });
 
   await safeEmitNotification(() =>
@@ -758,6 +816,19 @@ export async function cancelPurchaseOrder(id, actor, { reason }) {
     actor,
     reason,
     timestamp: now,
+  });
+
+  await safeRecordAuditLog({
+    eventType: 'procurement',
+    module: 'purchase_orders',
+    action: 'PO_CANCELLED',
+    actor,
+    entityType: 'PurchaseOrder',
+    entityId: updated._id,
+    entityReference: updated.poNumber,
+    previousValues: { status: previousStatus },
+    newValues: { status: 'cancelled', cancellationReason: reason },
+    description: `Purchase Order ${updated.poNumber} cancelled: ${reason}`,
   });
 
   return serializePurchaseOrder(updated, { includePricing: true });

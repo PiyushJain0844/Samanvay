@@ -2,6 +2,7 @@ import { QualityInspection } from '../models/QualityInspection.js';
 import { GoodsReceipt } from '../models/GoodsReceipt.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -231,6 +232,26 @@ export async function createQualityInspection(payload, actor) {
   });
 
   await syncInspectionToDraftGrn(grn, grnItem.material, inspection, actor, now);
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'quality_inspections',
+    action: 'QUALITY_INSPECTION_CREATED',
+    actor,
+    entityType: 'QualityInspection',
+    entityId: inspection._id,
+    entityReference: inspection.inspectionNumber,
+    newValues: {
+      inspectionNumber: inspection.inspectionNumber,
+      grnNumber: inspection.grnNumberSnapshot,
+      materialCode: inspection.materialCodeSnapshot,
+      inspectionResult: inspection.inspectionResult,
+      acceptedQuantity: inspection.acceptedQuantity,
+      rejectedQuantity: inspection.rejectedQuantity,
+      damagedQuantity: inspection.damagedQuantity,
+    },
+    description: `Quality inspection ${inspection.inspectionNumber} recorded (${inspection.inspectionResult}).`,
+  });
+
   return serializeInspection(inspection);
 }
 
@@ -327,5 +348,24 @@ export async function updateQualityInspection(id, payload, actor) {
 
   await inspection.save();
   await syncInspectionToDraftGrn(grn, inspection.material, inspection, actor, now);
+
+  await safeRecordAuditLog({
+    eventType: 'warehouse',
+    module: 'quality_inspections',
+    action: 'QUALITY_INSPECTION_UPDATED',
+    actor,
+    entityType: 'QualityInspection',
+    entityId: inspection._id,
+    entityReference: inspection.inspectionNumber,
+    previousValues: { inspectionResult: previousResult },
+    newValues: {
+      inspectionResult: inspection.inspectionResult,
+      acceptedQuantity: inspection.acceptedQuantity,
+      rejectedQuantity: inspection.rejectedQuantity,
+      damagedQuantity: inspection.damagedQuantity,
+    },
+    description: `Quality inspection ${inspection.inspectionNumber} updated to "${inspection.inspectionResult}".`,
+  });
+
   return serializeInspection(inspection);
 }

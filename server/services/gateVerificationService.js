@@ -5,6 +5,7 @@ import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
 import { USER_ROLES } from '../config/roles.js';
 import { emitNotificationsForRoles, safeEmitNotification } from './notificationService.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -313,6 +314,23 @@ export async function createGateArrival(payload, actor) {
     });
   });
 
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'gate_arrivals',
+    action: 'VEHICLE_ARRIVED',
+    actor,
+    entityType: 'GateArrival',
+    entityId: arrival._id,
+    entityReference: arrival.gateEntryNumber,
+    newValues: {
+      gateEntryNumber: arrival.gateEntryNumber,
+      dispatchNumber: arrival.dispatchNumberSnapshot,
+      vehicleNumber: arrival.vehicleNumber,
+      arrivalStatus: arrival.arrivalStatus,
+    },
+    description: `Vehicle ${arrival.vehicleNumber} logged at plant gate (${arrival.gateEntryNumber}).`,
+  });
+
   return serializeGateArrival(arrival, dispatch);
 }
 
@@ -522,6 +540,29 @@ export async function verifyGateArrival(arrivalId, payload, actor) {
   lockedArrival.latestVerification = verification._id;
   await lockedArrival.save();
 
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'gate_arrivals',
+    action:
+      payload.verificationStatus === 'verified'
+        ? 'GATE_VERIFIED'
+        : payload.verificationStatus === 'rejected'
+          ? 'GATE_REJECTED'
+          : 'GATE_DISCREPANCY_FOUND',
+    actor,
+    entityType: 'GateVerification',
+    entityId: verification._id,
+    entityReference: lockedArrival.gateEntryNumber,
+    previousValues: { verificationStatus: 'pending' },
+    newValues: {
+      verificationStatus: payload.verificationStatus,
+      vehicleNumberVerified: payload.vehicleNumberVerified,
+      supplierVerified: payload.supplierVerified,
+      rejectionReason: payload.rejectionReason || '',
+    },
+    description: `Gate verification recorded for ${lockedArrival.gateEntryNumber}: ${payload.verificationStatus}.`,
+  });
+
   return {
     gateArrival: serializeGateArrival(lockedArrival),
     verification: serializeVerification(verification),
@@ -700,6 +741,19 @@ export async function forwardArrivalToWarehouse(arrivalId, payload, actor) {
       eventBaseKey: `grn:pending:${updated._id}`,
     })
   );
+
+  await safeRecordAuditLog({
+    eventType: 'dispatch_gate',
+    module: 'gate_arrivals',
+    action: 'FORWARDED_TO_WAREHOUSE',
+    actor,
+    entityType: 'GateArrival',
+    entityId: updated._id,
+    entityReference: updated.gateEntryNumber,
+    previousValues: { arrivalStatus: 'verification_completed' },
+    newValues: { arrivalStatus: 'sent_to_warehouse', dockAssigned: updated.dockAssigned },
+    description: `Verified arrival ${updated.gateEntryNumber} forwarded to warehouse.`,
+  });
 
   return serializeGateArrival(updated);
 }

@@ -17,6 +17,7 @@ import dashboardRoutes from './dashboardRoutes.js';
 import analyticsRoutes from './analyticsRoutes.js';
 import reportRoutes from './reportRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
+import auditLogRoutes from './auditLogRoutes.js';
 
 const router = Router();
 
@@ -38,5 +39,6 @@ router.use('/dashboard', dashboardRoutes);
 router.use('/analytics', analyticsRoutes);
 router.use('/reports', reportRoutes);
 router.use('/notifications', notificationRoutes);
+router.use('/audit-logs', auditLogRoutes);
 
 export default router;

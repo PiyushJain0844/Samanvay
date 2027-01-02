@@ -2,6 +2,7 @@ import { ProductionRequirement } from '../models/ProductionRequirement.js';
 import { Material } from '../models/Material.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { safeRecordAuditLog } from './auditService.js';
 
 function escapeRegex(value) {
   return String(value).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -120,6 +121,24 @@ export async function createRequirement(payload, actor) {
         timestamp: now,
       },
     ],
+  });
+
+  await safeRecordAuditLog({
+    eventType: 'production',
+    module: 'production',
+    action: 'PRODUCTION_REQUIREMENT_CREATED',
+    actor,
+    entityType: 'ProductionRequirement',
+    entityId: created._id,
+    entityReference: created.requirementNumber,
+    newValues: {
+      requirementNumber: created.requirementNumber,
+      productName: created.productName,
+      plannedProductionQuantity: created.plannedProductionQuantity,
+      priority: created.priority,
+      status: created.status,
+    },
+    description: `Production requirement ${created.requirementNumber} (${created.productName}) created.`,
   });
 
   return serializeRequirement(created);
@@ -278,6 +297,20 @@ export async function submitRequirement(id, payload, actor) {
   if (!updated) {
     throw AppError.conflict('Requirement was modified concurrently.', [], 'CONCURRENT_UPDATE');
   }
+
+  await safeRecordAuditLog({
+    eventType: 'production',
+    module: 'production',
+    action: 'PRODUCTION_REQUIREMENT_SUBMITTED',
+    actor,
+    entityType: 'ProductionRequirement',
+    entityId: updated._id,
+    entityReference: updated.requirementNumber,
+    previousValues: { status: 'draft' },
+    newValues: { status: 'submitted', submittedAt: now },
+    description: `Production requirement ${updated.requirementNumber} submitted for approval.`,
+  });
+
   return serializeRequirement(updated);
 }
 
@@ -323,6 +356,20 @@ export async function approveRequirement(id, payload, actor) {
   if (!updated) {
     throw AppError.conflict('Requirement was modified concurrently.', [], 'CONCURRENT_UPDATE');
   }
+
+  await safeRecordAuditLog({
+    eventType: 'production',
+    module: 'production',
+    action: 'PRODUCTION_REQUIREMENT_APPROVED',
+    actor,
+    entityType: 'ProductionRequirement',
+    entityId: updated._id,
+    entityReference: updated.requirementNumber,
+    previousValues: { status: 'submitted' },
+    newValues: { status: 'approved', approvedAt: now },
+    description: `Production requirement ${updated.requirementNumber} approved.`,
+  });
+
   return serializeRequirement(updated);
 }
 

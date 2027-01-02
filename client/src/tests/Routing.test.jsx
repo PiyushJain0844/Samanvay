@@ -174,6 +174,16 @@ vi.mock('../services/notificationService.js', () => ({
   },
 }));
 
+vi.mock('../services/auditLogService.js', () => ({
+  auditLogService: {
+    list: vi.fn().mockResolvedValue({
+      auditLogs: [],
+      pagination: { page: 1, limit: 25, total: 0, totalPages: 1 },
+    }),
+    getById: vi.fn().mockResolvedValue(null),
+  },
+}));
+
 const ADMIN_USER = {
   id: 'u-1',
   fullName: 'Vikram Deshmukh',
