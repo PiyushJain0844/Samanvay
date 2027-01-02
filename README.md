@@ -313,6 +313,7 @@ Samanvay/
 - [Responsive & Browser Testing](docs/RESPONSIVE_AND_BROWSER_TESTING.md)
 - [Performance Optimization](docs/PERFORMANCE_OPTIMIZATION.md)
 - [Production Deployment Guide](docs/DEPLOYMENT_GUIDE.md)
+- [Demonstration & Evaluation Guide](docs/DEMO_GUIDE.md)
 
 ---
 
