@@ -20,6 +20,7 @@ const rawEnvSchema = z.object({
   JWT_REFRESH_SECRET: z.string().optional(),
   JWT_REFRESH_EXPIRES_IN: z.string().default('7d'),
   BCRYPT_SALT_ROUNDS: z.coerce.number().int().min(10).max(15).default(12),
+  TRUST_PROXY: z.coerce.number().int().min(0).max(5).default(0),
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .optional()
@@ -58,6 +59,10 @@ export function validateEnv(sourceEnv = process.env) {
     if (jwtSecret.length < 32) {
       throw new Error('JWT_SECRET must be at least 32 characters in production.');
     }
+
+    if (/^(replace_with|changeme|secret|default)/i.test(jwtSecret)) {
+      throw new Error('JWT_SECRET must not use a placeholder value in production.');
+    }
   }
 
   const allowedOrigins = clientUrl
@@ -79,6 +84,7 @@ export function validateEnv(sourceEnv = process.env) {
     JWT_REFRESH_SECRET: (data.JWT_REFRESH_SECRET || '').trim(),
     JWT_REFRESH_EXPIRES_IN: data.JWT_REFRESH_EXPIRES_IN,
     BCRYPT_SALT_ROUNDS: data.BCRYPT_SALT_ROUNDS,
+    TRUST_PROXY: data.TRUST_PROXY,
     COOKIE_SECURE: data.NODE_ENV === 'production' ? true : Boolean(data.COOKIE_SECURE),
   };
 }

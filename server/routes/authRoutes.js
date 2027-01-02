@@ -4,7 +4,7 @@ import { authenticate } from '../middleware/authMiddleware.js';
 import { requirePermission } from '../middleware/rbacMiddleware.js';
 import { prepareAuditContext } from '../middleware/auditMiddleware.js';
 import { validateRequest } from '../middleware/validateRequest.js';
-import { loginRateLimiter } from '../middleware/rateLimiters.js';
+import { loginRateLimiter, authSensitiveRateLimiter } from '../middleware/rateLimiters.js';
 import {
   loginSchema,
   registerSchema,
@@ -24,6 +24,7 @@ const router = Router();
 router.post('/login', loginRateLimiter, validateRequest({ body: loginSchema }), login);
 router.post(
   '/register',
+  authSensitiveRateLimiter,
   authenticate,
   requirePermission(PERMISSIONS.USERS_MANAGE),
   prepareAuditContext('USER_CREATED', 'users'),
@@ -35,6 +36,7 @@ router.get('/permissions', authenticate, getPermissions);
 router.post('/logout', logout);
 router.patch(
   '/change-password',
+  authSensitiveRateLimiter,
   authenticate,
   prepareAuditContext('PASSWORD_CHANGED', 'auth'),
   validateRequest({ body: changePasswordSchema }),

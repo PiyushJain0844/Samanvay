@@ -3,12 +3,12 @@ import { AppError } from '../utils/AppError.js';
 import { sendError } from '../utils/apiResponse.js';
 import { env } from '../config/env.js';
 
+const VALID_REQUEST_ID_REGEX = /^[A-Za-z0-9_-]{8,64}$/;
+
 export function requestIdMiddleware(req, res, next) {
   const incomingId = req.headers['x-request-id'];
-  const requestId =
-    typeof incomingId === 'string' && incomingId.trim().length > 0
-      ? incomingId.trim()
-      : crypto.randomUUID();
+  const trimmed = typeof incomingId === 'string' ? incomingId.trim() : '';
+  const requestId = VALID_REQUEST_ID_REGEX.test(trimmed) ? trimmed : crypto.randomUUID();
   res.locals.requestId = requestId;
   res.setHeader('X-Request-Id', requestId);
   next();
@@ -125,7 +125,17 @@ export function errorHandler(err, _req, res, _next) {
   const normalized = normalizeError(err);
 
   if (normalized.statusCode >= 500 && env.NODE_ENV !== 'test') {
-    console.error(`[${res.locals.requestId || 'no-req-id'}]`, err);
+    const safeSummary = {
+      requestId: res.locals.requestId || 'no-req-id',
+      name: err?.name || 'Error',
+      code: normalized.code,
+      message: err?.message || 'Unexpected error',
+    };
+    if (env.NODE_ENV === 'development' && err?.stack) {
+      console.error(safeSummary, err.stack);
+    } else {
+      console.error(JSON.stringify(safeSummary));
+    }
   }
 
   return sendError(res, normalized);

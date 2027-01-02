@@ -43,6 +43,7 @@ export function signAuthToken(user) {
   };
 
   return jwt.sign(payload, getJwtSecret(), {
+    algorithm: 'HS256',
     expiresIn: env.JWT_EXPIRES_IN,
     issuer: 'samanvay-api',
     audience: 'samanvay-client',
@@ -51,6 +52,7 @@ export function signAuthToken(user) {
 
 export function verifyAuthToken(token) {
   return jwt.verify(token, getJwtSecret(), {
+    algorithms: ['HS256'],
     issuer: 'samanvay-api',
     audience: 'samanvay-client',
   });
