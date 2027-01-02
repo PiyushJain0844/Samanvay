@@ -10,13 +10,13 @@ Samanvay follows a **modular monolith MERN stack architecture** written strictly
 flowchart TB
     subgraph ClientLayer["Client Tier (React.js + Vite + Tailwind CSS)"]
         UI["Role-Based SPA UI (JS / JSX)"]
-        Router["React Router v6+ (Protected Routes)"]
-        QueryState["Server State & Axios API Client"]
+        Router["React Router v7 (Lazy & Protected Routes)"]
+        QueryState["Auth/Sidebar Context & Axios API Client"]
     end
 
     subgraph SecurityEdge["API Edge & Middleware (Express.js / Node.js)"]
-        SecMW["Helmet, CORS, Rate Limiter, Request ID"]
-        AuthMW["JWT Auth & RBAC Middleware"]
+        SecMW["Helmet, CORS, Sanitizer, Rate Limiter, Request ID"]
+        AuthMW["HttpOnly JWT Auth & RBAC Middleware"]
         ValMW["Zod Request Validation Middleware"]
     end
 
@@ -33,7 +33,7 @@ flowchart TB
 
     UI --> Router
     Router --> QueryState
-    QueryState -->|"HTTPS JSON + Bearer JWT + HttpOnly Refresh Cookie"| SecMW
+    QueryState -->|"HTTPS JSON + HttpOnly Session Cookie"| SecMW
     SecMW --> AuthMW
     AuthMW --> ValMW
     ValMW --> Ctrl
@@ -54,17 +54,18 @@ flowchart TB
 | **Backend Framework** | Express.js | REST API routing, middleware pipeline, error handling. |
 | **Database** | MongoDB (v7+ Replica Set / Atlas) | Document database supporting multi-document ACID transactions. |
 | **ODM** | Mongoose | Schema definition, validation, indexing, sessions, aggregations. |
-| **Frontend Framework** | React.js (v18/19) with Vite | Fast SPA build and modular JSX component UI. |
-| **Routing** | React Router | Nested layouts, role-guarded routes, deep linking from notifications. |
-| **HTTP Client** | Axios | Interceptors for Bearer token injection, silent refresh on 401, standardized error parsing. |
+| **Frontend Framework** | React.js (v19) with Vite | Fast SPA build, route code splitting (`React.lazy`), and modular JSX component UI. |
+| **Routing** | React Router v7 | Nested layouts, role-guarded routes, deep linking from notifications & global search. |
+| **HTTP Client** | Axios | Interceptors for credentialed cookies (`withCredentials: true`), 401 session expiry handling, standardized error parsing. |
 | **Styling** | Tailwind CSS | Responsive utility-first enterprise UI design system. |
-| **Charts (Reports/Dashboards)** | Recharts (or Chart.js React wrapper) | Client-side bar, pie/donut, and line charts inside dashboards/reports. |
+| **Charts (Reports/Dashboards)** | Zero-dependency SVG & CSS Charts (`AnalyticsCharts.jsx`) | Lightweight memoized bar, donut, and line charts inside dashboards and analytics. |
+| **Exports** | `exceljs`, `pdfkit`, CSV generator | Bounded Excel (`.xlsx`), PDF, and CSV report exports. |
 | **Icons** | Lucide React | Consistent operational icon set. |
-| **Validation** | Zod | Strict runtime schema validation for request body, params, query, and forms. |
-| **Auth & Security** | `bcrypt`, `jsonwebtoken`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit` | Hashing, JWT access/refresh tokens, HTTP hardening, brute-force protection. |
-| **Logging** | `pino` / `pino-http` (or `winston`) | Structured JSON logs with correlation `requestId`. |
-| **Testing** | Vitest, React Testing Library, Supertest, `mongodb-memory-server` | Unified JS test runner across frontend and backend (including replica-set transaction tests). |
-| **Code Quality** | ESLint + Prettier | Consistent JS/JSX formatting and static checks. |
+| **Validation** | Zod | Strict runtime schema validation for request body, params, query, environment, and forms. |
+| **Auth & Security** | `bcrypt`, `jsonwebtoken`, `helmet`, `cors`, `cookie-parser`, `express-rate-limit` | Password hashing, HS256 JWT HttpOnly cookies (`samanvay_token`), HTTP hardening, brute-force protection. |
+| **Logging** | `morgan` (`requestLogger.js`) | Structured HTTP request logging with correlation `requestId`. |
+| **Testing** | Vitest, React Testing Library, Supertest, Playwright | Unified JS unit, real-MongoDB integration, and Chrome/Edge/Firefox E2E testing. |
+| **Code Quality** | ESLint | Static analysis and JS/JSX lint checks across `client/` and `server/`. |
 
 > **Explicit Exclusions:** No TypeScript, Python, Flask, FastAPI, SQL databases, GraphQL, message brokers (Kafka/RabbitMQ), or AI/ML services.
 
