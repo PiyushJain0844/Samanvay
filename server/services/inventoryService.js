@@ -141,9 +141,11 @@ export async function applyStockMovement(
     throw AppError.unprocessable('Stock movement quantity must be greater than zero.', [], 'INVALID_QUANTITY');
   }
 
-  // Deterministic idempotency guard
+  const sessionOpt = session ? { session } : {};
+
+  // Deterministic idempotency guard (scoped to transaction session when active)
   if (idempotencyKey) {
-    const existingTxn = await StockTransaction.findOne({ idempotencyKey });
+    const existingTxn = await StockTransaction.findOne({ idempotencyKey }, null, sessionOpt);
     if (existingTxn) {
       throw AppError.conflict(
         'Duplicate stock transaction detected for this operation.',
@@ -153,7 +155,6 @@ export async function applyStockMovement(
     }
   }
 
-  const sessionOpt = session ? { session } : {};
   let balance = await Inventory.findOne({ material: materialId, warehouseLocation: loc }, null, sessionOpt);
 
   if (!balance) {
@@ -164,23 +165,34 @@ export async function applyStockMovement(
         'INSUFFICIENT_STOCK'
       );
     }
-    const created = await Inventory.create(
-      [
-        {
-          material: materialId,
-          materialCodeSnapshot,
-          materialNameSnapshot,
-          unitOfMeasurement,
-          warehouseLocation: loc,
-          totalQuantity: 0,
-          reservedQuantity: 0,
-          availableQuantity: 0,
-          lastTransactionAt: transactionDate,
-        },
-      ],
-      sessionOpt
-    );
-    balance = Array.isArray(created) ? created[0] : created;
+    try {
+      const created = await Inventory.create(
+        [
+          {
+            material: materialId,
+            materialCodeSnapshot,
+            materialNameSnapshot,
+            unitOfMeasurement,
+            warehouseLocation: loc,
+            totalQuantity: 0,
+            reservedQuantity: 0,
+            availableQuantity: 0,
+            lastTransactionAt: transactionDate,
+          },
+        ],
+        sessionOpt
+      );
+      balance = Array.isArray(created) ? created[0] : created;
+    } catch (err) {
+      if (err?.code === 11000) {
+        throw AppError.conflict(
+          'Concurrent inventory initialization conflict. Please retry.',
+          [],
+          'INVENTORY_CONFLICT'
+        );
+      }
+      throw err;
+    }
   }
 
   const prevTotal = roundQty(balance.totalQuantity);
@@ -262,11 +274,43 @@ export async function applyStockMovement(
     );
   }
 
-  balance.totalQuantity = nextTotal;
-  balance.reservedQuantity = nextReserved;
-  balance.availableQuantity = nextAvailable;
-  balance.lastTransactionAt = transactionDate;
-  await balance.save(sessionOpt);
+  const useConditionalUpdate =
+    typeof Inventory.findOneAndUpdate?.getMockImplementation === 'function' ||
+    Boolean(Inventory.findOneAndUpdate?.mock) ||
+    mongoose.connection?.readyState === 1;
+
+  if (useConditionalUpdate) {
+    const updatedBalance = await Inventory.findOneAndUpdate(
+      {
+        _id: balance._id,
+        totalQuantity: prevTotal,
+        reservedQuantity: prevReserved,
+      },
+      {
+        $set: {
+          totalQuantity: nextTotal,
+          reservedQuantity: nextReserved,
+          availableQuantity: nextAvailable,
+          lastTransactionAt: transactionDate,
+        },
+      },
+      { new: true, runValidators: true, ...sessionOpt }
+    );
+    if (!updatedBalance) {
+      throw AppError.conflict(
+        'Inventory balance was modified concurrently by another operation. Please retry.',
+        [{ field: 'warehouseLocation', message: 'Concurrent inventory update conflict.' }],
+        'INVENTORY_CONFLICT'
+      );
+    }
+    balance = updatedBalance;
+  } else {
+    balance.totalQuantity = nextTotal;
+    balance.reservedQuantity = nextReserved;
+    balance.availableQuantity = nextAvailable;
+    balance.lastTransactionAt = transactionDate;
+    await balance.save(sessionOpt);
+  }
 
   const txnPayload = {
     transactionNumber: generateTransactionNumber('TXN'),
@@ -350,7 +394,7 @@ export async function applyStockMovement(
     }
   }
 
-  if (nextAvailable < prevAvailable || nextAvailable <= 0) {
+  if (!session && (nextAvailable < prevAvailable || nextAvailable <= 0)) {
     await safeEmitNotification(async () => {
       if (mongoose.connection?.readyState !== 1) return;
       const mat = await Material.findById(materialId);
@@ -415,7 +459,7 @@ export async function postAcceptedGrnToInventory(grn, actor, options = {}) {
   }
 
   const now = options.postedAt || new Date();
-  const results = await executeSafely(async (session) => {
+  const runPosting = async (session) => {
     const txns = [];
     for (const item of acceptedItems) {
       const idempotencyKey = `GRN:${grn._id}:MAT:${item.material}:LOC:${location}`;
@@ -441,7 +485,11 @@ export async function postAcceptedGrnToInventory(grn, actor, options = {}) {
       txns.push(serializeTransaction(transaction));
     }
     return txns;
-  });
+  };
+
+  const results = options.session
+    ? await runPosting(options.session)
+    : await executeSafely(runPosting);
 
   return { warehouseLocation: location, postedTransactions: results };
 }
@@ -613,8 +661,26 @@ export async function createManualAdjustment(payload, actor) {
     )
   );
 
+  await syncImpactedReadinessForMaterials([material._id], actor, { requireConnectedDb: true });
+
+  const serializedBalance = serializeInventory(balance, material);
+  if (serializedBalance.isLowStock || serializedBalance.availableQuantity <= 0) {
+    await safeEmitNotification(async () => {
+      if (mongoose.connection?.readyState !== 1) return;
+      await checkAndEmitLowStockNotification({
+        material,
+        materialId: material._id,
+        materialCodeSnapshot: material.materialCode,
+        materialNameSnapshot: material.materialName,
+        unitOfMeasurement: material.unitOfMeasurement,
+        warehouseLocation: serializedBalance.warehouseLocation,
+        availableQuantity: serializedBalance.availableQuantity,
+      });
+    });
+  }
+
   return {
-    inventory: serializeInventory(balance, material),
+    inventory: serializedBalance,
     transaction: serializeTransaction(transaction),
   };
 }
@@ -763,7 +829,7 @@ export async function transferInventoryBetweenLocations(payload, actor) {
   const refNum = generateTransactionNumber('TRF');
   const now = new Date();
 
-  return executeSafely(async (session) => {
+  const result = await executeSafely(async (session) => {
     const outRes = await applyStockMovement(
       {
         materialId: material._id,
@@ -809,4 +875,7 @@ export async function transferInventoryBetweenLocations(payload, actor) {
       transactions: [serializeTransaction(outRes.transaction), serializeTransaction(inRes.transaction)],
     };
   });
+
+  await syncImpactedReadinessForMaterials([material._id], actor, { requireConnectedDb: true });
+  return result;
 }

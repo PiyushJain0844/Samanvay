@@ -509,3 +509,9 @@ MongoDB multi-document ACID transactions (`withTransaction` using `readConcern: 
   3. Set `MONGODB_URI=mongodb://127.0.0.1:27017/samanvay?replicaSet=rs0` in `server/.env`.
 - On startup, `server/server.js` invokes `checkTransactionSupport()` and logs a warning if connected to a standalone instance.
 
+### 5.3 Concurrency & Idempotency Safeguards
+- **Optimistic Compare-And-Set (`Inventory` & `StockReservation`):** All inventory mutations (`applyStockMovement`) and reservation balance updates (`releaseReservation`, `consumeReservation`) execute conditional `findOneAndUpdate` filters asserting unchanged `totalQuantity` / `reservedQuantity` (or `releasedQuantity` / `consumedQuantity`) so concurrent writers cannot lose updates or oversell stock even when running against a standalone dev instance; mismatches throw `409 INVENTORY_CONFLICT` or `409 RESERVATION_CONFLICT` before ledger entries are committed.
+- **Deterministic Idempotency Keys:** `goods_receipt_in` (`GRN:<grnId>:MAT:<materialId>:LOC:<location>`), reservation initialization (`RES:<reservationId>:INIT`), and client-supplied `idempotencyKey` values on manual adjustments, transfers (`:OUT` / `:IN`), releases, and consumptions are checked session-scoped and enforced via the unique sparse index on `StockTransaction.idempotencyKey` (`11000` -> `409 DUPLICATE_TRANSACTION`).
+- **Transaction-Scoped Side Effects:** Audit logs for transactional inventory and GRN postings are written inside the active Mongoose `session` so aborted transactions leave no orphan audit entries; reactive readiness sync and low-stock alerts run only post-commit.
+- **Immutable Ledger Hooks:** `StockTransaction` blocks all `update*`, `replace*`, and `delete*` Mongoose query middleware hooks at the schema layer.
+

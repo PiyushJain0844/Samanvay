@@ -151,6 +151,8 @@ function rejectMutation(next) {
 stockTransactionSchema.pre('updateOne', rejectMutation);
 stockTransactionSchema.pre('findOneAndUpdate', rejectMutation);
 stockTransactionSchema.pre('updateMany', rejectMutation);
+stockTransactionSchema.pre('replaceOne', rejectMutation);
+stockTransactionSchema.pre('findOneAndReplace', rejectMutation);
 stockTransactionSchema.pre('deleteOne', rejectMutation);
 stockTransactionSchema.pre('findOneAndDelete', rejectMutation);
 stockTransactionSchema.pre('deleteMany', rejectMutation);

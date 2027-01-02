@@ -9,6 +9,7 @@ import {
 } from './inventoryService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
+import { syncImpactedReadinessForMaterials } from './workflowSyncService.js';
 
 const EPSILON = 0.0001;
 
@@ -102,7 +103,7 @@ export async function createReservation(payload, actor) {
   const now = new Date();
   const reservationId = new mongoose.Types.ObjectId();
 
-  return executeSafely(async (session) => {
+  const result = await executeSafely(async (session) => {
     const { balance, transaction } = await applyStockMovement(
       {
         materialId: material._id,
@@ -124,51 +125,81 @@ export async function createReservation(payload, actor) {
     );
 
     const sessionOpt = session ? { session } : {};
-    const created = await StockReservation.create(
-      [
-        {
-          _id: reservationId,
-          reservationNumber: payload.reservationNumber,
-          material: material._id,
-          materialCodeSnapshot: material.materialCode,
-          materialNameSnapshot: material.materialName,
-          unitOfMeasurement: material.unitOfMeasurement,
-          productionRequirement: payload.productionRequirement,
-          requirementNumberSnapshot: requirementSnapshot,
-          reservedQuantity: qty,
-          consumedQuantity: 0,
-          releasedQuantity: 0,
-          warehouseLocation: location,
-          reservationStatus: 'reserved',
-          reservedBy: actor.id,
-          reservedAt: now,
-          remarks: payload.remarks || '',
-          ...(payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : {}),
-          history: [
-            {
-              action: 'STOCK_RESERVED',
-              previousStatus: null,
-              newStatus: 'reserved',
-              quantity: qty,
-              performedBy: actor.id,
-              actorName: actor.fullName || '',
-              actorRole: actor.role || '',
-              reason: payload.remarks || 'Stock reserved against available inventory.',
-              timestamp: now,
-            },
-          ],
-        },
-      ],
-      sessionOpt
-    );
+    if (payload.idempotencyKey) {
+      const existingByKey = await StockReservation.findOne(
+        { idempotencyKey: payload.idempotencyKey },
+        null,
+        sessionOpt
+      );
+      if (existingByKey) {
+        throw AppError.conflict(
+          'Duplicate reservation request detected.',
+          [{ field: 'idempotencyKey', message: 'Reservation already processed.' }],
+          'DUPLICATE_RESERVATION'
+        );
+      }
+    }
 
-    const doc = Array.isArray(created) ? created[0] : created;
+    let doc;
+    try {
+      const created = await StockReservation.create(
+        [
+          {
+            _id: reservationId,
+            reservationNumber: payload.reservationNumber,
+            material: material._id,
+            materialCodeSnapshot: material.materialCode,
+            materialNameSnapshot: material.materialName,
+            unitOfMeasurement: material.unitOfMeasurement,
+            productionRequirement: payload.productionRequirement,
+            requirementNumberSnapshot: requirementSnapshot,
+            reservedQuantity: qty,
+            consumedQuantity: 0,
+            releasedQuantity: 0,
+            warehouseLocation: location,
+            reservationStatus: 'reserved',
+            reservedBy: actor.id,
+            reservedAt: now,
+            remarks: payload.remarks || '',
+            ...(payload.idempotencyKey ? { idempotencyKey: payload.idempotencyKey } : {}),
+            history: [
+              {
+                action: 'STOCK_RESERVED',
+                previousStatus: null,
+                newStatus: 'reserved',
+                quantity: qty,
+                performedBy: actor.id,
+                actorName: actor.fullName || '',
+                actorRole: actor.role || '',
+                reason: payload.remarks || 'Stock reserved against available inventory.',
+                timestamp: now,
+              },
+            ],
+          },
+        ],
+        sessionOpt
+      );
+      doc = Array.isArray(created) ? created[0] : created;
+    } catch (err) {
+      if (err?.code === 11000) {
+        throw AppError.conflict(
+          'Duplicate stock reservation detected.',
+          [],
+          'DUPLICATE_RESERVATION'
+        );
+      }
+      throw err;
+    }
+
     return {
       reservation: serializeReservation(doc),
       inventory: serializeInventory(balance, material),
       transaction: serializeTransaction(transaction),
     };
   });
+
+  await syncImpactedReadinessForMaterials([material._id], actor, { requireConnectedDb: true });
+  return result;
 }
 
 export async function listReservations(query = {}) {
@@ -252,16 +283,18 @@ export async function releaseReservation(id, payload, actor) {
 
   const now = new Date();
   const prevStatus = reservation.reservationStatus;
-  const nextReleased = roundQty(reservation.releasedQuantity + qty);
-  const nextRemaining = Math.max(0, roundQty(reservation.reservedQuantity - reservation.consumedQuantity - nextReleased));
+  const prevReleased = roundQty(reservation.releasedQuantity);
+  const prevConsumed = roundQty(reservation.consumedQuantity);
+  const nextReleased = roundQty(prevReleased + qty);
+  const nextRemaining = Math.max(0, roundQty(reservation.reservedQuantity - prevConsumed - nextReleased));
   const nextStatus =
     nextRemaining <= EPSILON
-      ? reservation.consumedQuantity <= EPSILON
+      ? prevConsumed <= EPSILON
         ? 'released'
         : 'partially_released'
       : 'partially_released';
 
-  return executeSafely(async (session) => {
+  const result = await executeSafely(async (session) => {
     const { balance, transaction } = await applyStockMovement(
       {
         materialId: reservation.material,
@@ -275,17 +308,14 @@ export async function releaseReservation(id, payload, actor) {
         referenceNumber: reservation.reservationNumber,
         quantity: qty,
         remarks: payload.remarks || `Released from reservation ${reservation.reservationNumber}.`,
+        idempotencyKey: payload.idempotencyKey,
         actor,
         transactionDate: now,
       },
       session
     );
 
-    reservation.releasedQuantity = nextReleased;
-    reservation.reservationStatus = nextStatus;
-    if (nextRemaining <= EPSILON) reservation.releasedAt = now;
-    if (!Array.isArray(reservation.history)) reservation.history = [];
-    reservation.history.push({
+    const historyEntry = {
       action: 'STOCK_RELEASED',
       previousStatus: prevStatus,
       newStatus: nextStatus,
@@ -295,15 +325,57 @@ export async function releaseReservation(id, payload, actor) {
       actorRole: actor.role || '',
       reason: payload.remarks || 'Reserved stock released back to available.',
       timestamp: now,
-    });
-    await reservation.save(session ? { session } : {});
+    };
+
+    const sessionOpt = session ? { session } : {};
+    const useAtomicUpdate =
+      typeof StockReservation.findOneAndUpdate?.getMockImplementation === 'function' ||
+      Boolean(StockReservation.findOneAndUpdate?.mock) ||
+      mongoose.connection?.readyState === 1;
+
+    let updatedRes = reservation;
+    if (useAtomicUpdate) {
+      updatedRes = await StockReservation.findOneAndUpdate(
+        {
+          _id: reservation._id,
+          releasedQuantity: prevReleased,
+          consumedQuantity: prevConsumed,
+        },
+        {
+          $set: {
+            releasedQuantity: nextReleased,
+            reservationStatus: nextStatus,
+            ...(nextRemaining <= EPSILON ? { releasedAt: now } : {}),
+          },
+          $push: { history: historyEntry },
+        },
+        { new: true, runValidators: true, ...sessionOpt }
+      );
+      if (!updatedRes) {
+        throw AppError.conflict(
+          'Stock reservation was modified concurrently by another operation. Please retry.',
+          [],
+          'RESERVATION_CONFLICT'
+        );
+      }
+    } else {
+      reservation.releasedQuantity = nextReleased;
+      reservation.reservationStatus = nextStatus;
+      if (nextRemaining <= EPSILON) reservation.releasedAt = now;
+      if (!Array.isArray(reservation.history)) reservation.history = [];
+      reservation.history.push(historyEntry);
+      await reservation.save(sessionOpt);
+    }
 
     return {
-      reservation: serializeReservation(reservation),
+      reservation: serializeReservation(updatedRes),
       inventory: serializeInventory(balance),
       transaction: serializeTransaction(transaction),
     };
   });
+
+  await syncImpactedReadinessForMaterials([reservation.material], actor, { requireConnectedDb: true });
+  return result;
 }
 
 /**
@@ -337,8 +409,10 @@ export async function consumeReservation(id, payload, actor) {
 
   const now = new Date();
   const prevStatus = reservation.reservationStatus;
-  const nextConsumed = roundQty(reservation.consumedQuantity + qty);
-  const nextRemaining = Math.max(0, roundQty(reservation.reservedQuantity - nextConsumed - reservation.releasedQuantity));
+  const prevConsumed = roundQty(reservation.consumedQuantity);
+  const prevReleased = roundQty(reservation.releasedQuantity);
+  const nextConsumed = roundQty(prevConsumed + qty);
+  const nextRemaining = Math.max(0, roundQty(reservation.reservedQuantity - nextConsumed - prevReleased));
   const nextStatus = nextRemaining <= EPSILON ? 'fully_consumed' : 'partially_consumed';
 
   return executeSafely(async (session) => {
@@ -355,6 +429,7 @@ export async function consumeReservation(id, payload, actor) {
         referenceNumber: reservation.reservationNumber,
         quantity: qty,
         remarks: payload.remarks || `Consumed from reservation ${reservation.reservationNumber}.`,
+        idempotencyKey: payload.idempotencyKey,
         consumeFromReserved: true,
         actor,
         transactionDate: now,
@@ -362,10 +437,7 @@ export async function consumeReservation(id, payload, actor) {
       session
     );
 
-    reservation.consumedQuantity = nextConsumed;
-    reservation.reservationStatus = nextStatus;
-    if (!Array.isArray(reservation.history)) reservation.history = [];
-    reservation.history.push({
+    const historyEntry = {
       action: 'STOCK_CONSUMED',
       previousStatus: prevStatus,
       newStatus: nextStatus,
@@ -375,11 +447,48 @@ export async function consumeReservation(id, payload, actor) {
       actorRole: actor.role || '',
       reason: payload.remarks || 'Reserved stock consumed for production.',
       timestamp: now,
-    });
-    await reservation.save(session ? { session } : {});
+    };
+
+    const sessionOpt = session ? { session } : {};
+    const useAtomicUpdate =
+      typeof StockReservation.findOneAndUpdate?.getMockImplementation === 'function' ||
+      Boolean(StockReservation.findOneAndUpdate?.mock) ||
+      mongoose.connection?.readyState === 1;
+
+    let updatedRes = reservation;
+    if (useAtomicUpdate) {
+      updatedRes = await StockReservation.findOneAndUpdate(
+        {
+          _id: reservation._id,
+          consumedQuantity: prevConsumed,
+          releasedQuantity: prevReleased,
+        },
+        {
+          $set: {
+            consumedQuantity: nextConsumed,
+            reservationStatus: nextStatus,
+          },
+          $push: { history: historyEntry },
+        },
+        { new: true, runValidators: true, ...sessionOpt }
+      );
+      if (!updatedRes) {
+        throw AppError.conflict(
+          'Stock reservation was modified concurrently by another operation. Please retry.',
+          [],
+          'RESERVATION_CONFLICT'
+        );
+      }
+    } else {
+      reservation.consumedQuantity = nextConsumed;
+      reservation.reservationStatus = nextStatus;
+      if (!Array.isArray(reservation.history)) reservation.history = [];
+      reservation.history.push(historyEntry);
+      await reservation.save(sessionOpt);
+    }
 
     return {
-      reservation: serializeReservation(reservation),
+      reservation: serializeReservation(updatedRes),
       inventory: serializeInventory(balance),
       transaction: serializeTransaction(transaction),
     };

@@ -39,6 +39,7 @@ export const reservationActionSchema = z
       .finite()
       .positive('Quantity must be greater than zero.'),
     remarks: z.string().trim().max(500).optional(),
+    idempotencyKey: z.string().trim().max(120).optional(),
   })
   .strict();
 

@@ -2,11 +2,11 @@ import { GoodsReceipt } from '../models/GoodsReceipt.js';
 import { GateArrival } from '../models/GateArrival.js';
 import { SupplierDispatch } from '../models/SupplierDispatch.js';
 import { PurchaseOrder } from '../models/PurchaseOrder.js';
-import { postAcceptedGrnToInventory } from './inventoryService.js';
+import { postAcceptedGrnToInventory, executeSafely } from './inventoryService.js';
 import { syncImpactedReadinessForMaterials } from './workflowSyncService.js';
 import { AppError } from '../utils/AppError.js';
 import { assertValidObjectId } from '../utils/dbHelpers.js';
-import { safeRecordAuditLog } from './auditService.js';
+import { recordAuditLog, safeRecordAuditLog } from './auditService.js';
 
 const EPSILON = 0.0001;
 
@@ -482,118 +482,130 @@ export async function postGoodsReceipt(id, payload, actor) {
   const now = new Date();
   const previousStatus = existing.receiptStatus;
 
-  const posted = await GoodsReceipt.findOneAndUpdate(
-    { _id: id, receiptStatus: { $in: ['draft', 'under_verification'] } },
-    {
-      $set: {
-        receiptStatus: 'posted',
-        postedAt: now,
-        postedBy: actor.id,
-        updatedBy: actor.id,
-      },
-      $push: {
-        history: {
-          action: 'GRN_POSTED',
-          previousStatus,
-          newStatus: 'posted',
-          performedBy: actor.id,
-          actorName: actor.fullName || '',
-          actorRole: actor.role || '',
-          reason:
-            payload?.comment ||
-            'Goods receipt posted. Accepted quantities eligible for inventory posting.',
-          timestamp: now,
+  const { posted, inventoryResult } = await executeSafely(async (session) => {
+    const sessionOpt = session ? { session } : {};
+
+    const lockedGrn = await GoodsReceipt.findOneAndUpdate(
+      { _id: id, receiptStatus: { $in: ['draft', 'under_verification'] } },
+      {
+        $set: {
+          receiptStatus: 'posted',
+          postedAt: now,
+          postedBy: actor.id,
+          updatedBy: actor.id,
+        },
+        $push: {
+          history: {
+            action: 'GRN_POSTED',
+            previousStatus,
+            newStatus: 'posted',
+            performedBy: actor.id,
+            actorName: actor.fullName || '',
+            actorRole: actor.role || '',
+            reason:
+              payload?.comment ||
+              'Goods receipt posted. Accepted quantities eligible for inventory posting.',
+            timestamp: now,
+          },
         },
       },
-    },
-    { new: true }
-  );
-
-  if (!posted) {
-    throw AppError.conflict(
-      'Goods receipt was already posted concurrently.',
-      [],
-      'DUPLICATE_GRN_POSTING'
+      { new: true, ...sessionOpt }
     );
-  }
 
-  // Update PO aggregate received/accepted counters and evidence-driven receipt status
-  const po = await PurchaseOrder.findById(posted.purchaseOrder);
-  if (po) {
-    const grnItemMap = new Map(posted.items.map((i) => [String(i.material), i]));
-    let allFullyReceived = true;
-    let anyReceived = false;
-
-    for (const poItem of po.items) {
-      const match = grnItemMap.get(String(poItem.material));
-      if (match) {
-        poItem.receivedQuantity = roundQty(
-          (poItem.receivedQuantity || 0) + (match.currentReceivedQuantity || 0)
-        );
-        poItem.acceptedQuantity = roundQty(
-          (poItem.acceptedQuantity || 0) + (match.acceptedQuantity || 0)
-        );
-      }
-      if ((poItem.receivedQuantity || 0) > 0) anyReceived = true;
-      if ((poItem.receivedQuantity || 0) < poItem.orderedQuantity - EPSILON) {
-        allFullyReceived = false;
-      }
+    if (!lockedGrn) {
+      throw AppError.conflict(
+        'Goods receipt was already posted concurrently.',
+        [],
+        'DUPLICATE_GRN_POSTING'
+      );
     }
 
-    const prevPoStatus = po.status;
-    if (
-      anyReceived &&
-      ['approved', 'partially_dispatched', 'dispatched', 'partially_received'].includes(po.status)
-    ) {
-      const nextPoStatus = allFullyReceived ? 'received' : 'partially_received';
-      po.status = nextPoStatus;
-      po.updatedBy = actor.id;
-      if (Array.isArray(po.history)) {
-        po.history.push({
-          action: allFullyReceived ? 'PO_RECEIVED' : 'PO_PARTIALLY_RECEIVED',
-          fromStatus: prevPoStatus,
-          toStatus: nextPoStatus,
-          note: `Updated from posted GRN ${posted.grnNumber}.`,
-          actor: actor.id,
-          actorName: actor.fullName || '',
-          actorRole: actor.role || '',
-          timestamp: now,
-        });
-      }
-    }
-    await po.save();
-  }
+    // Update PO aggregate received/accepted counters and evidence-driven receipt status
+    const po = await PurchaseOrder.findById(lockedGrn.purchaseOrder, null, sessionOpt);
+    if (po) {
+      const grnItemMap = new Map(lockedGrn.items.map((i) => [String(i.material), i]));
+      let allFullyReceived = true;
+      let anyReceived = false;
 
-  // Post ONLY accepted quantities from this posted GRN into inventory + immutable ledger
-  const inventoryResult = await postAcceptedGrnToInventory(posted, actor, {
-    warehouseLocation: payload?.warehouseLocation || 'MAIN',
-    postedAt: now,
+      for (const poItem of po.items) {
+        const match = grnItemMap.get(String(poItem.material));
+        if (match) {
+          poItem.receivedQuantity = roundQty(
+            (poItem.receivedQuantity || 0) + (match.currentReceivedQuantity || 0)
+          );
+          poItem.acceptedQuantity = roundQty(
+            (poItem.acceptedQuantity || 0) + (match.acceptedQuantity || 0)
+          );
+        }
+        if ((poItem.receivedQuantity || 0) > 0) anyReceived = true;
+        if ((poItem.receivedQuantity || 0) < poItem.orderedQuantity - EPSILON) {
+          allFullyReceived = false;
+        }
+      }
+
+      const prevPoStatus = po.status;
+      if (
+        anyReceived &&
+        ['approved', 'partially_dispatched', 'dispatched', 'partially_received'].includes(po.status)
+      ) {
+        const nextPoStatus = allFullyReceived ? 'received' : 'partially_received';
+        po.status = nextPoStatus;
+        po.updatedBy = actor.id;
+        if (Array.isArray(po.history)) {
+          po.history.push({
+            action: allFullyReceived ? 'PO_RECEIVED' : 'PO_PARTIALLY_RECEIVED',
+            fromStatus: prevPoStatus,
+            toStatus: nextPoStatus,
+            note: `Updated from posted GRN ${lockedGrn.grnNumber}.`,
+            actor: actor.id,
+            actorName: actor.fullName || '',
+            actorRole: actor.role || '',
+            timestamp: now,
+          });
+        }
+      }
+      await po.save(sessionOpt);
+    }
+
+    // Post ONLY accepted quantities from this posted GRN into inventory + immutable ledger
+    const invRes = await postAcceptedGrnToInventory(lockedGrn, actor, {
+      warehouseLocation: payload?.warehouseLocation || 'MAIN',
+      postedAt: now,
+      ...(session ? { session } : {}),
+    });
+
+    const auditEntry = {
+      eventType: 'warehouse',
+      module: 'goods_receipts',
+      action: 'GRN_POSTED',
+      actor,
+      entityType: 'GoodsReceipt',
+      entityId: lockedGrn._id,
+      entityReference: lockedGrn.grnNumber,
+      previousValues: { receiptStatus: previousStatus },
+      newValues: {
+        receiptStatus: 'posted',
+        postedAt: now,
+        warehouseLocation: invRes.warehouseLocation,
+        postedTransactions: invRes.postedTransactions?.length || 0,
+      },
+      description: `Goods Receipt ${lockedGrn.grnNumber} posted; accepted stock credited to inventory.`,
+    };
+    if (session) {
+      await recordAuditLog(auditEntry, { session });
+    } else {
+      await safeRecordAuditLog(auditEntry);
+    }
+
+    return { posted: lockedGrn, inventoryResult: invRes };
   });
 
-  // Reactively re-evaluate Production Readiness & sync Material Shortages for accepted materials
+  // Post-commit reactive Production Readiness & Material Shortage sync
   const acceptedMaterialIds = (posted.items || [])
     .filter((i) => roundQty(i.acceptedQuantity) > 0)
     .map((i) => i.material);
   await syncImpactedReadinessForMaterials(acceptedMaterialIds, actor, {
     requireConnectedDb: true,
-  });
-
-  await safeRecordAuditLog({
-    eventType: 'warehouse',
-    module: 'goods_receipts',
-    action: 'GRN_POSTED',
-    actor,
-    entityType: 'GoodsReceipt',
-    entityId: posted._id,
-    entityReference: posted.grnNumber,
-    previousValues: { receiptStatus: previousStatus },
-    newValues: {
-      receiptStatus: 'posted',
-      postedAt: now,
-      warehouseLocation: inventoryResult.warehouseLocation,
-      postedTransactions: inventoryResult.postedTransactions?.length || 0,
-    },
-    description: `Goods Receipt ${posted.grnNumber} posted; accepted stock credited to inventory.`,
   });
 
   return {
